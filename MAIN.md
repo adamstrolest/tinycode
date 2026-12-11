@@ -1,0 +1,186 @@
+# tinycode
+
+A tiny, low-RAM terminal coding agent for OpenAI-compatible APIs, with a Textual TUI.
+
+`tinycode` reads and edits files, searches a workspace, and runs shell commands through a
+model-driven tool loop. It can also run as a plain line REPL or one-shot command.
+
+## Features
+
+- Textual TUI with streaming responses, reasoning status, and double-`esc` interruption.
+- Edit mode with file/search/shell tools, or chat mode with write and shell tools disabled.
+- Professional tool cards showing commands and output, search results, edit diffs, and writes.
+- Workspace-scoped sessions with resume, rename, and per-session provider/model/mode.
+- Provider presets for NVIDIA NIM, Token Harbor, DeepSeek, OpenAI, OpenRouter, Ollama, and LM Studio.
+- Provider and model pickers, API-key entry, and optional MCP tool servers.
+- Plain REPL and one-shot modes for scripts or minimal terminals.
+- Generated block logo, themes, tips, and a well-earned Friday easter egg.
+
+## Requirements
+
+- Python 3.10 or newer.
+- Linux, macOS, or another terminal environment supported by Textual.
+- Network access for remote providers; local providers such as Ollama and LM Studio work offline.
+
+## Install
+
+```sh
+git clone https://github.com/adamstrolest/tinycode.git
+cd tinycode
+./setup.sh
+```
+
+The setup script:
+
+- creates a `.venv`,
+- installs dependencies and tinycode in editable mode,
+- adds or updates `alias lightcode='<venv>/bin/tinycode'` in your shell profile,
+- writes `~/.config/tinycode/config.json` if it does not exist.
+
+Reload your shell after setup:
+
+```sh
+source ~/.zshrc   # or ~/.bashrc, depending on your shell
+lightcode
+```
+
+Useful setup flags:
+
+```sh
+./setup.sh --link       # also symlink the `tinycode` command into ~/.local/bin
+./setup.sh --no-alias   # skip the lightcode alias
+./setup.sh --no-init    # do not write the default config
+```
+
+Without the alias or symlink, run `.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
+`PROFILE` environment variables override setup defaults.
+
+## Quick start
+
+```sh
+lightcode                              # TUI (default)
+lightcode --plain                      # line-based REPL
+lightcode "fix the failing tests"      # one-shot task
+lightcode --continue                   # resume the latest session for this workspace
+lightcode --session <id|prefix>        # resume a specific session
+lightcode --list-sessions              # list saved sessions and exit
+lightcode --list-providers             # show provider presets and exit
+lightcode --init-config                # write default settings and exit
+```
+
+On first launch, use `/provider` to choose a preset and paste an API key, or configure one with
+command-line flags:
+
+```sh
+lightcode --provider "NVIDIA NIM"
+lightcode --base-url https://api.example.com/v1 --model my-model --api-key "$API_KEY"
+```
+
+## Configuration
+
+Settings are stored in `~/.config/tinycode/config.json` (respecting `XDG_CONFIG_HOME`) and are
+written with mode `0600` because they may contain API keys.
+
+Environment overrides:
+
+| Variable | Purpose |
+| --- | --- |
+| `TINYCODE_BASE_URL` / `OPENAI_BASE_URL` | OpenAI-compatible API base URL |
+| `TINYCODE_API_KEY` / `OPENAI_API_KEY` | API key |
+| `TINYCODE_MODEL` | Model identifier |
+| `TINYCODE_MAX_STEPS` | Maximum tool-call rounds per task |
+| `TINYCODE_NO_STREAM` | Disable streaming when set |
+
+Provider presets live in the same config file. Use `/provider` and `/key` in the TUI, or
+`--provider NAME` on the command line. `/models` fetches the endpoint's model list.
+
+## Sessions
+
+Sessions are saved as JSON in `$XDG_DATA_HOME/tinycode/sessions` (falling back to
+`~/.local/share/tinycode/sessions`), one file per workspace. Session files are written atomically
+with `0600` permissions and are filtered by the resolved workspace root.
+
+Sessions preserve the conversation, provider, model, and edit/chat mode. Resume the newest one
+with `--continue`, pick one with `/sessions`, or use `--session` with an ID or unique prefix.
+
+## Tools and safety
+
+File tools operate inside the selected workspace root:
+
+- `read_file`, `list_dir`, `grep`
+- `write_file`, `edit_file`
+- `run_shell`
+
+Edit mode enables all tools. Chat mode is read-only and denies write and shell tools. Shell
+commands run with the workspace as their working directory, so review commands before running
+them and use chat mode when you only want analysis.
+
+## MCP
+
+tinycode can launch MCP stdio servers and expose their tools to the model. A DuckDuckGo search
+server is configured by default; the bundled fallback uses curl TLS impersonation when available.
+
+Custom servers are listed under `mcp_servers` in the settings file:
+
+```json
+{
+  "mcp_servers": [
+    {
+      "name": "my-server",
+      "argv": ["my-mcp-server", "--stdio"],
+      "env": {"MY_VAR": "value"}
+    }
+  ]
+}
+```
+
+Tool names are sanitized and exposed as `server__tool`.
+
+## TUI keys and commands
+
+| Key | Action |
+| --- | --- |
+| `ctrl+o` | Toggle edit/chat mode |
+| `ctrl+t` | Cycle themes |
+| `ctrl+b` | Toggle the git sidebar |
+| `ctrl+l` | New session |
+| `ctrl+q` | Quit |
+| `esc esc` | Interrupt the current run |
+
+Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/connect`) `/key`
+`/models` `/model [name]` `/git` `/sessions` `/resume [id]` `/session` `/new`
+`/rename <title>` `/clear` `/reset` `/settings` `/tip` `/joke` `/help` `/exit`
+
+## Project layout
+
+```text
+tinycode/
+├── setup.sh
+├── pyproject.toml
+├── MAIN.md
+├── LICENSE
+└── tinycode/
+    ├── cli.py          # CLI, plain REPL, one-shot mode
+    ├── config.py       # settings and provider handling
+    ├── providers.py    # built-in provider presets
+    ├── client.py       # OpenAI-compatible HTTP/SSE client
+    ├── agent.py        # model/tool loop and streaming events
+    ├── tools.py        # file, search, and shell tools
+    ├── sessions.py     # workspace-scoped session store
+    ├── gitinfo.py      # git status for the sidebar
+    ├── mcp/            # MCP client, defaults, and fallback server
+    └── tui/            # Textual app, screens, widgets, logo, themes, tips
+```
+
+## Development
+
+```sh
+python -m py_compile tinycode/*.py tinycode/tui/*.py tinycode/mcp/*.py
+```
+
+The project currently has no automated test suite. Please exercise changes in both TUI and plain
+modes before submitting them.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
