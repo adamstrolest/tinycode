@@ -157,7 +157,7 @@ Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/co
 tinycode/
 ├── setup.sh
 ├── pyproject.toml
-├── MAIN.md
+├── README.md
 ├── LICENSE
 └── tinycode/
     ├── cli.py          # CLI, plain REPL, one-shot mode
