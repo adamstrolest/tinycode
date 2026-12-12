@@ -22,7 +22,7 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 ## Requirements
 
 - Python 3.10 or newer.
-- Linux, macOS, or another terminal environment supported by Textual.
+- Linux or macOS. Native Windows is not supported; use WSL2 on 64-bit Windows.
 - Network access for remote providers; local providers such as Ollama and LM Studio work offline.
 - 32-bit Python works with the bundled search server; setup skips the optional DDG package there.
 
@@ -60,6 +60,27 @@ Useful setup flags:
 
 Without the alias or symlink, run `.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
 `PROFILE` environment variables override setup defaults.
+
+## 32-bit devices
+
+32-bit Linux works with Python 3.10+ and the bundled search server. Setup detects 32-bit Python
+and skips the optional `duckduckgo-mcp-server` package, whose MCP dependency chain pulls
+Rust-built wheels that are not available for 32-bit Linux. Use `--plain` on low-RAM machines:
+
+```sh
+./setup.sh --32bit
+.venv/bin/tinycode --plain
+```
+
+If the CPU supports 64-bit (`grep -qw lm /proc/cpuinfo && echo yes`), installing a 64-bit Linux
+distribution gives better performance and avoids the missing-wheel problem. 32-bit macOS is not
+supported by current Python and macOS releases.
+
+## Windows
+
+Native Windows is not supported. `setup.sh` is Bash-only, the shell tool runs commands through
+`cmd.exe`, and tinycode is built for Linux/macOS terminal behavior. On 64-bit Windows, use WSL2
+with a Linux distribution. 32-bit Windows cannot run WSL2, so it is not a supported target.
 
 ## Quick start
 
