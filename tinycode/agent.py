@@ -28,6 +28,17 @@ CHAT MODE: you are read-only. Do not attempt to modify files or run shell comman
 Explain, plan, and answer questions. If a change is needed, describe the exact edit instead.
 """
 
+SUMMARY_MARKER = "Summary of earlier conversation:\n"
+COMPACT_PROMPT = """You compress conversation history for a coding agent.
+
+Write a concise, information-dense summary of the earlier transcript so the agent can
+continue the work. Preserve the user's goals and constraints, important decisions,
+files and code changed, commands and key results, errors, open questions, and next steps.
+Do not invent facts and do not include filler. Return only the summary."""
+COMPACT_INPUT_CHARS = 48_000
+COMPACT_MESSAGE_CHARS = 4_000
+MAX_SUMMARY_CHARS = 8_000
+
 
 class Interrupted(Exception):
     pass
@@ -65,7 +76,12 @@ class Agent:
             temperature=cfg.temperature,
             max_tokens=cfg.max_tokens,
         )
-        self.tools = Tools(root or Path.cwd(), approve_shell=cfg.approve_shell)
+        self.tools = Tools(
+            root or Path.cwd(),
+            approve_shell=cfg.approve_shell,
+            allow_outside_root=cfg.allow_outside_root,
+            confirm_outside_root=cfg.confirm_outside_root,
+        )
         self.mcp = None
         self.read_only = False
         self.messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
@@ -84,6 +100,9 @@ class Agent:
 
     def set_mcp(self, manager) -> None:
         self.mcp = manager
+
+    def set_outside_confirmer(self, confirm: Callable[[str, Path], bool] | None) -> None:
+        self.tools.outside_confirm = confirm
 
     def reset(self) -> None:
         del self.messages[1:]
@@ -144,7 +163,7 @@ class Agent:
                     if event["type"] == "text":
                         self.emit({"type": "text", "text": event["text"]})
                     elif event["type"] == "reasoning":
-                        self.emit({"type": "reasoning"})
+                        self.emit({"type": "reasoning", "text": event["text"]})
                     elif event["type"] == "done":
                         final = event
             finally:
@@ -156,6 +175,8 @@ class Agent:
                 raise RuntimeError("stream ended without a final message")
             return final["message"]
         message, _ = self.client.chat(self.messages, schemas)
+        if message.get("reasoning_content"):
+            self.emit({"type": "reasoning", "text": message["reasoning_content"]})
         if message.get("content"):
             self.emit({"type": "text", "text": message["content"]})
         self.emit({"type": "turn_end"})
@@ -196,12 +217,140 @@ class Agent:
             entry["tool_calls"] = message["tool_calls"]
         return entry
 
+    @staticmethod
+    def _message_chars(message: dict) -> int:
+        total = len(str(message.get("content") or ""))
+        for call in message.get("tool_calls") or []:
+            function = call.get("function") or {}
+            total += len(str(function.get("name") or ""))
+            total += len(str(function.get("arguments") or ""))
+        return total
+
+    def _history_chars(self) -> int:
+        return sum(self._message_chars(message) for message in self.messages)
+
+    def _summary_index(self) -> int | None:
+        if len(self.messages) < 2:
+            return None
+        message = self.messages[1]
+        if message.get("role") == "system" and str(message.get("content") or "").startswith(
+            SUMMARY_MARKER
+        ):
+            return 1
+        return None
+
+    def _last_user_index(self, start: int = 1) -> int | None:
+        for index in range(len(self.messages) - 1, start - 1, -1):
+            if self.messages[index].get("role") == "user":
+                return index
+        return None
+
+    @staticmethod
+    def _clip_text(value: str, limit: int) -> str:
+        return value if len(value) <= limit else value[:limit].rstrip() + "\n… (truncated)"
+
+    @classmethod
+    def _compact_transcript(cls, messages: list) -> str:
+        parts: list[str] = []
+        labels = {
+            "system": "summary",
+            "user": "user",
+            "assistant": "assistant",
+            "tool": "tool result",
+        }
+        for message in messages:
+            role = str(message.get("role") or "message")
+            content = str(message.get("content") or "")
+            if content:
+                parts.append(
+                    f"{labels.get(role, role)}: "
+                    f"{cls._clip_text(content, COMPACT_MESSAGE_CHARS)}"
+                )
+            for call in message.get("tool_calls") or []:
+                function = call.get("function") or {}
+                name = str(function.get("name") or "tool")
+                arguments = str(function.get("arguments") or "")
+                parts.append(f"assistant tool call: {name}({cls._clip_text(arguments, 1000)})")
+        transcript = "\n\n".join(parts)
+        if len(transcript) > COMPACT_INPUT_CHARS:
+            head = COMPACT_INPUT_CHARS // 3
+            tail = COMPACT_INPUT_CHARS - head
+            transcript = (
+                transcript[:head]
+                + "\n\n[... middle of transcript omitted ...]\n\n"
+                + transcript[-tail:]
+            )
+        return transcript
+
+    def compact_history(self, force: bool = False) -> bool:
+        if not force and not self.cfg.compact_history:
+            return False
+        summary_index = self._summary_index()
+        last_user = self._last_user_index()
+        if last_user is None or last_user < 2:
+            return False
+        prefix = self.messages[1:last_user]
+        if not any(message.get("role") != "system" for message in prefix):
+            return False
+        if self._cancel.is_set():
+            return False
+        transcript = self._compact_transcript(prefix)
+        if not transcript.strip():
+            return False
+        try:
+            message, _ = self.client.chat(
+                [
+                    {"role": "system", "content": COMPACT_PROMPT},
+                    {"role": "user", "content": f"Summarize this earlier conversation:\n\n{transcript}"},
+                ],
+                [],
+            )
+        except Exception as exc:
+            self.emit({"type": "info", "text": f"history compaction failed: {exc}"})
+            return False
+        summary = str(message.get("content") or "").strip()
+        if not summary:
+            self.emit({"type": "info", "text": "history compaction returned an empty summary"})
+            return False
+        if len(summary) > MAX_SUMMARY_CHARS:
+            summary = summary[:MAX_SUMMARY_CHARS].rstrip() + "\n…"
+        tail = self.messages[last_user:]
+        removed = last_user - 1
+        self.messages = [
+            self.messages[0],
+            {"role": "system", "content": SUMMARY_MARKER + summary},
+            *tail,
+        ]
+        self.emit(
+            {
+                "type": "info",
+                "text": f"compacted {removed} earlier messages into a summary",
+            }
+        )
+        return True
+
+    def _drop_old_messages(self, budget: int) -> None:
+        total = self._history_chars()
+        if total <= budget:
+            return
+        start = 2 if self._summary_index() is not None else 1
+        last_user = self._last_user_index(start)
+        keep_from = last_user if last_user is not None else len(self.messages)
+        while total > budget and len(self.messages) > start + 1 and start < keep_from:
+            removed = self.messages.pop(start)
+            total -= self._message_chars(removed)
+            keep_from -= 1
+        while (
+            start < len(self.messages)
+            and self.messages[start].get("role") == "tool"
+        ):
+            removed = self.messages.pop(start)
+            total -= self._message_chars(removed)
+
     def _trim_history(self) -> None:
         budget = self.cfg.max_history_chars
-        total = sum(len(m.get("content") or "") for m in self.messages)
-        while total > budget and len(self.messages) > 2:
-            removed = self.messages.pop(1)
-            total -= len(removed.get("content") or "")
-        while len(self.messages) > 1 and self.messages[1].get("role") == "tool":
-            removed = self.messages.pop(1)
-            total -= len(removed.get("content") or "")
+        if self._history_chars() <= budget:
+            return
+        if self.cfg.compact_history:
+            self.compact_history(force=True)
+        self._drop_old_messages(budget)

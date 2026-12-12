@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 MAX_READ_LINES = 4000
 MAX_OUTPUT_CHARS = 60_000
@@ -115,10 +116,15 @@ class Tools:
         root: str | os.PathLike,
         approve_shell: bool = False,
         read_only: bool = False,
+        allow_outside_root: bool = False,
+        confirm_outside_root: bool = True,
     ) -> None:
         self.root = Path(root).resolve()
         self.approve_shell = approve_shell
         self.read_only = read_only
+        self.allow_outside_root = allow_outside_root
+        self.confirm_outside_root = confirm_outside_root
+        self.outside_confirm: Callable[[str, Path], bool] | None = None
         self._handlers = {
             "read_file": self.read_file,
             "write_file": self.write_file,
@@ -147,17 +153,35 @@ class Tools:
         except (ValueError, OSError) as exc:
             return f"error: {exc}"
 
-    def _resolve(self, raw: str) -> Path:
+    def _resolve(self, raw: str, action: str = "access") -> Path:
         candidate = Path(raw)
         path = candidate.resolve() if candidate.is_absolute() else (self.root / candidate).resolve()
         try:
             path.relative_to(self.root)
         except ValueError:
-            raise ValueError(f"path escapes workspace: {raw}")
+            if not self.allow_outside_root:
+                raise ValueError(
+                    f"path escapes workspace: {raw} "
+                    "(outside access is disabled; enable it with /outside or allow_outside_root)"
+                )
+            if self.confirm_outside_root:
+                if self.outside_confirm is None:
+                    raise PermissionError(
+                        f"{action} denied outside workspace: {path} "
+                        "(no permission prompt is available)"
+                    )
+                if not self.outside_confirm(action, path):
+                    raise PermissionError(f"{action} denied outside workspace: {path}")
         return path
 
+    def _label(self, path: Path) -> str:
+        try:
+            return str(path.relative_to(self.root))
+        except ValueError:
+            return str(path)
+
     def read_file(self, args: dict) -> str:
-        path = self._resolve(args["path"])
+        path = self._resolve(args["path"], "read")
         if not path.exists():
             return f"error: no such file: {args['path']}"
         if path.is_dir():
@@ -179,14 +203,14 @@ class Tools:
         return out
 
     def write_file(self, args: dict) -> str:
-        path = self._resolve(args["path"])
+        path = self._resolve(args["path"], "write")
         content = args.get("content", "")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-        return f"wrote {len(content)} bytes to {path.relative_to(self.root)}"
+        return f"wrote {len(content)} bytes to {self._label(path)}"
 
     def edit_file(self, args: dict) -> str:
-        path = self._resolve(args["path"])
+        path = self._resolve(args["path"], "edit")
         if not path.exists():
             return f"error: no such file: {args['path']}"
         old = args.get("old_string", "")
@@ -204,10 +228,10 @@ class Tools:
             )
         updated = text.replace(old, new) if args.get("replace_all") else text.replace(old, new, 1)
         path.write_text(updated)
-        return f"edited {path.relative_to(self.root)}"
+        return f"edited {self._label(path)}"
 
     def list_dir(self, args: dict) -> str:
-        path = self._resolve(args.get("path", "."))
+        path = self._resolve(args.get("path", "."), "list")
         if not path.is_dir():
             return f"error: not a directory: {args.get('path', '.')}"
         entries = sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower()))
@@ -228,7 +252,7 @@ class Tools:
             pattern = re.compile(args["pattern"])
         except re.error as exc:
             return f"error: invalid regex: {exc}"
-        target = self._resolve(args.get("path", "."))
+        target = self._resolve(args.get("path", "."), "search")
         include = args.get("include")
         max_matches = max(1, int(args.get("max_matches", 200)))
 

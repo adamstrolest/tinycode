@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 
 from rich.text import Text
@@ -184,39 +185,105 @@ class AssistantMessage(Static):
         self.update(Text(self.buffer))
 
 
+class ReasoningMessage(Markdown):
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text, classes="reasoning-msg")
+        self.buffer = text
+        self._reasoning_task: asyncio.Task | None = None
+
+    def append(self, text: str) -> None:
+        if not text:
+            return
+        self.buffer += text
+        if self._reasoning_task is None or self._reasoning_task.done():
+            self._reasoning_task = asyncio.create_task(self._render_markdown())
+            self._reasoning_task.add_done_callback(self._render_done)
+
+    async def _render_markdown(self) -> None:
+        while True:
+            text = self.buffer
+            await self.update(text)
+            if text == self.buffer:
+                break
+
+    def _render_done(self, task: asyncio.Task) -> None:
+        if task is self._reasoning_task:
+            self._reasoning_task = None
+        if not task.cancelled():
+            task.exception()
+
+    def cancel_render(self) -> None:
+        if self._reasoning_task is not None:
+            self._reasoning_task.cancel()
+            self._reasoning_task = None
+
+    def on_unmount(self) -> None:
+        self.cancel_render()
+
+
 class ChatLog(VerticalScroll):
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
         self._current: AssistantMessage | None = None
         self._pending_tool: ToolCard | None = None
+        self._reasoning: ReasoningMessage | None = None
 
     def reset(self) -> None:
         self._current = None
         self._pending_tool = None
+        self._reasoning = None
         for child in list(self.children):
+            if isinstance(child, ReasoningMessage):
+                child.cancel_render()
             child.remove()
 
     def add_user(self, text: str) -> None:
+        self.end_reasoning()
         self._current = None
         self.mount(UserMessage(text))
         self.scroll_end(animate=False)
 
     def add_notice(self, text: str) -> None:
+        self.end_reasoning()
         self._current = None
         self.mount(Static(Text(text, style="dim"), classes="notice"))
         self.scroll_end(animate=False)
 
     def add_error(self, text: str) -> None:
+        self.end_reasoning()
         self._current = None
         self.mount(Static(Text(f"! {text}", style="bold #ff6b6b"), classes="notice"))
         self.scroll_end(animate=False)
 
     def add_friday(self, text: str) -> None:
+        self.end_reasoning()
         self._current = None
         self.mount(Static(Text(text, style="italic"), classes="friday"))
         self.scroll_end(animate=False)
 
+    def stream_reasoning(self, text: str) -> None:
+        if not text:
+            return
+        if self._reasoning is None:
+            self._reasoning = ReasoningMessage(text)
+            self.mount(self._reasoning)
+        else:
+            self._reasoning.append(text)
+        self.scroll_end(animate=False)
+
+    def end_reasoning(self) -> None:
+        message = self._reasoning
+        self._reasoning = None
+        if message is None:
+            return
+        if not message.buffer.strip():
+            message.cancel_render()
+            message.remove()
+            return
+        self.scroll_end(animate=False)
+
     def begin_assistant(self) -> AssistantMessage:
+        self.end_reasoning()
         message = AssistantMessage()
         self.mount(message)
         self._current = message
@@ -224,6 +291,7 @@ class ChatLog(VerticalScroll):
         return message
 
     def stream_assistant(self, text: str) -> None:
+        self.end_reasoning()
         if self._current is None:
             self.begin_assistant()
         assert self._current is not None
@@ -231,6 +299,7 @@ class ChatLog(VerticalScroll):
         self.scroll_end(animate=False)
 
     def end_assistant(self) -> None:
+        self.end_reasoning()
         current = self._current
         if current is None:
             return
@@ -244,6 +313,7 @@ class ChatLog(VerticalScroll):
         self.scroll_end(animate=False)
 
     def add_tool_call(self, name: str, args: dict) -> None:
+        self.end_reasoning()
         self._current = None
         if self._pending_tool is not None:
             self._pending_tool.finish("error: no result (interrupted)")
@@ -253,6 +323,7 @@ class ChatLog(VerticalScroll):
         self.scroll_end(animate=False)
 
     def add_tool_result(self, text: str) -> None:
+        self.end_reasoning()
         if self._pending_tool is None:
             card = ToolCard("tool", {})
             self.mount(card)
@@ -263,6 +334,7 @@ class ChatLog(VerticalScroll):
         self.scroll_end(animate=False)
 
     def add_assistant(self, text: str) -> None:
+        self.end_reasoning()
         self._current = None
         if not text.strip():
             return

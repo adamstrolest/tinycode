@@ -13,7 +13,7 @@ from textual.widgets import Input, OptionList, Static
 from ..sessions import Session
 
 PICKER_CSS = """
-ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen {
+ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen, OutsidePermission {
     align: center middle;
 }
 #dialog {
@@ -46,6 +46,9 @@ ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen {
 #key-input {
     width: 1fr;
 }
+#outside-body {
+    padding: 0 0 1 0;
+}
 """
 
 
@@ -54,6 +57,45 @@ def _host(url: str) -> str:
         return urlparse(url).hostname or url
     except ValueError:
         return url
+
+
+class OutsidePermission(ModalScreen[bool]):
+    CSS = PICKER_CSS
+    BINDINGS = [Binding("escape", "deny", "deny")]
+
+    def __init__(self, action: str, path: str, root: str) -> None:
+        super().__init__()
+        self.action = action
+        self.path = path
+        self.root = root
+
+    def compose(self) -> ComposeResult:
+        body = Text.assemble(
+            ("action   ", "dim"),
+            (self.action, "bold"),
+            ("\ntarget   ", "dim"),
+            (self.path, "bold #f2e600"),
+            ("\nworkspace ", "dim"),
+            (self.root, "dim"),
+        )
+        with Vertical(id="dialog"):
+            yield Static("allow access outside the workspace?", id="picker-title")
+            yield Static(body, id="outside-body")
+            yield Static("y allow once · n or esc deny", id="picker-hint")
+
+    def on_key(self, event) -> None:
+        if event.key.lower() == "y":
+            event.stop()
+            self.action_allow()
+        elif event.key.lower() == "n":
+            event.stop()
+            self.action_deny()
+
+    def action_allow(self) -> None:
+        self.dismiss(True)
+
+    def action_deny(self) -> None:
+        self.dismiss(False)
 
 
 class ProviderPicker(ModalScreen):

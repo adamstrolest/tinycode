@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import typer
 
@@ -49,6 +49,12 @@ def run(
     init_config: bool = typer.Option(False, "--init-config", help="Write the default settings file and exit."),
     list_providers: bool = typer.Option(False, "--list-providers", help="List provider presets and exit."),
     workspace: Optional[str] = typer.Option(None, "--workspace", "-C", help="Workspace root (default: cwd)."),
+    allow_outside: bool = typer.Option(
+        False, "--allow-outside", help="Permit file tools outside the workspace (asks first)."
+    ),
+    no_confirm_outside: bool = typer.Option(
+        False, "--no-confirm-outside", help="Do not ask before outside-workspace access."
+    ),
     config: Optional[str] = typer.Option(None, "--config", help="Path to a JSON config file."),
     version: bool = typer.Option(False, "--version", help="Print version and exit."),
 ) -> None:
@@ -87,6 +93,10 @@ def run(
     )
     if no_stream:
         cfg.stream = False
+    if allow_outside:
+        cfg.allow_outside_root = True
+    if no_confirm_outside:
+        cfg.confirm_outside_root = False
 
     root_path = Path(workspace).resolve() if workspace else Path.cwd()
     store = SessionStore()
@@ -124,6 +134,7 @@ def run(
     except OSError as exc:
         ui.error(f"cannot open workspace: {exc}")
         raise typer.Exit(code=1)
+    agent.set_outside_confirmer(_outside_confirmer())
 
     if text:
         if resume is not None:
@@ -139,6 +150,21 @@ def run(
         return
 
     _repl(agent, store, resume, cfg)
+
+
+def _outside_confirmer() -> Callable[[str, Path], bool] | None:
+    if not sys.stdin.isatty():
+        return None
+
+    def confirm(action: str, path: Path) -> bool:
+        ui.info(f"outside workspace: {action} {path}")
+        try:
+            answer = input("allow? [y/N] ")
+        except (EOFError, KeyboardInterrupt):
+            return False
+        return answer.strip().lower() in ("y", "yes")
+
+    return confirm
 
 
 def _run_once(agent: Agent, text: str) -> None:
@@ -237,6 +263,10 @@ def _repl(
             agent.load_history([])
             ui.info(f"new session {session.id}")
             continue
+        if line == "/compact":
+            agent.compact_history(force=True)
+            _persist_session(store, session, cfg, agent)
+            continue
         if line == "/sessions":
             _print_sessions(store, root, session.id)
             continue
@@ -303,6 +333,7 @@ def _print_help() -> None:
         "/sessions             list saved sessions",
         "/resume <n|id>        resume a session",
         "/new                  start a new session",
+        "/compact              summarize older messages",
         "/rename <title>       rename this session",
         "/session              show the current session",
         "/tip                  show a random tip",

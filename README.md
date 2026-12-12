@@ -7,11 +7,13 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 
 ## Features
 
-- Textual TUI with streaming responses, reasoning status, and double-`esc` interruption.
+- Textual TUI with streaming responses, inline Markdown reasoning, and double-`esc` interruption.
 - Edit mode with file/search/shell tools, or chat mode with write and shell tools disabled.
 - Professional tool cards showing commands and output, search results, edit diffs, and writes.
+- Optional outside-workspace file access with a permission dialog for each request.
 - Mouse-drag text selection copies automatically; `ctrl+c` also copies the current selection.
 - Workspace-scoped sessions with resume, rename, and per-session provider/model/mode.
+- Automatic history compaction: older turns are summarized when the context budget fills.
 - Provider presets for NVIDIA NIM, Token Harbor, DeepSeek, OpenAI, OpenRouter, Ollama, and LM Studio.
 - Provider and model pickers, API-key entry, and optional MCP tool servers.
 - Plain REPL and one-shot modes for scripts or minimal terminals.
@@ -67,6 +69,7 @@ lightcode --session <id|prefix>        # resume a specific session
 lightcode --list-sessions              # list saved sessions and exit
 lightcode --list-providers             # show provider presets and exit
 lightcode --init-config                # write default settings and exit
+lightcode --allow-outside              # permit outside files; ask before each access
 ```
 
 On first launch, use `/provider` to choose a preset and paste an API key, or configure one with
@@ -95,6 +98,15 @@ Environment overrides:
 Provider presets live in the same config file. Use `/provider` and `/key` in the TUI, or
 `--provider NAME` on the command line. `/models` fetches the endpoint's model list.
 
+Outside-workspace file access is disabled by default. Toggle it in the TUI with `/outside`,
+or pass `--allow-outside`. When enabled, the default `confirm_outside_root: true` setting asks
+for permission before each outside access. Set it to `false` or pass `--no-confirm-outside` to
+allow without prompting.
+
+When the history exceeds `max_history_chars`, tinycode asks the model to summarize older turns
+and keeps the recent conversation. Use `/compact` to force this, or set
+`compact_history: false` to disable summarization and only drop old messages.
+
 ## Sessions
 
 Sessions are saved as JSON in `$XDG_DATA_HOME/tinycode/sessions` (falling back to
@@ -106,15 +118,19 @@ with `--continue`, pick one with `/sessions`, or use `--session` with an ID or u
 
 ## Tools and safety
 
-File tools operate inside the selected workspace root:
+File tools operate inside the selected workspace root by default:
 
 - `read_file`, `list_dir`, `grep`
 - `write_file`, `edit_file`
 - `run_shell`
 
+With outside access enabled, file tools may resolve paths outside the workspace only after the
+permission dialog approves the action and path. Symlinks that resolve outside the root also
+require permission.
+
 Edit mode enables all tools. Chat mode is read-only and denies write and shell tools. Shell
-commands run with the workspace as their working directory, so review commands before running
-them and use chat mode when you only want analysis.
+commands run with the workspace as their working directory but are not sandboxed, so review
+commands before running them and use chat mode when you only want analysis.
 
 ## MCP
 
@@ -151,8 +167,9 @@ Tool names are sanitized and exposed as `server__tool`.
 | `ctrl+c` | Copy the current selection |
 
 Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/connect`) `/key`
-`/models` `/model [name]` `/git` `/sessions` `/resume [id]` `/session` `/new`
-`/rename <title>` `/clear` `/reset` `/settings` `/tip` `/joke` `/help` `/exit`
+`/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]` `/compact`
+`/sessions` `/resume [id]` `/session` `/new` `/rename <title>` `/clear` `/reset`
+`/settings` `/tip` `/joke` `/help` `/exit`
 
 ## Project layout
 

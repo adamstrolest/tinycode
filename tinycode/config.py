@@ -23,7 +23,10 @@ class Config:
     max_steps: int = 30
     stream: bool = True
     max_history_chars: int = 120_000
+    compact_history: bool = True
     approve_shell: bool = False
+    allow_outside_root: bool = False
+    confirm_outside_root: bool = True
     theme: str = "lightcode"
     active_provider: str = ""
     providers: list = field(default_factory=list)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import time
+from concurrent.futures import Future
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,12 +24,12 @@ from ..mcp.defaults import bundled_ddg_argv, default_mcp_servers
 from ..sessions import Session, SessionStore, new_session, title_from_text
 from . import themes
 from .logo import render_logo
-from .screens import ApiKeyScreen, ModelPicker, ProviderPicker, SessionPicker
+from .screens import ApiKeyScreen, ModelPicker, OutsidePermission, ProviderPicker, SessionPicker
 from .tips import quick_tip, random_joke, random_tip, start_page_lines
 from .widgets import ChatLog
 
 HELP = (
-    "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git\n"
+    "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git  /outside  /compact\n"
     "          /sessions  /new  /rename  /clear  /settings  /tip  /joke  /help  /exit\n"
     "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit\n"
     "mouse: drag to select text (copied automatically) · ctrl+c also copies"
@@ -143,6 +144,13 @@ class TinyCodeApp(App):
     .assistant-msg {
         margin: 1 0 0 0;
     }
+    .reasoning-msg {
+        margin: 1 0 0 0;
+        padding: 0 1;
+        border-left: thick $primary;
+        color: $text-muted;
+        opacity: 85%;
+    }
     .tool-card {
         margin: 1 0 0 0;
         width: 1fr;
@@ -205,14 +213,16 @@ class TinyCodeApp(App):
         self.root = Path(root).resolve() if root else Path.cwd().resolve()
         self._start_mcp = start_mcp
         self.agent = Agent(cfg, root=self.root, on_event=self._on_agent_event)
+        self.agent.set_outside_confirmer(self._confirm_outside)
         self.mcp: MCPManager | None = None
         self.read_only = False
         self._busy = False
         self._git: GitInfo = GitInfo(is_repo=False, root=str(self.root))
         self._text_buf: list[str] = []
         self._last_text_flush = 0.0
+        self._reasoning_buf: list[str] = []
+        self._last_reasoning_flush = 0.0
         self._reasoning = False
-        self._reasoning_notified = False
         self._frame = 0
         self._activity_timer = None
         self._escape_armed = False
@@ -460,13 +470,23 @@ class TinyCodeApp(App):
                 self._flush_text(now)
             return
         if kind == "reasoning":
-            if not self._reasoning_notified:
-                self._reasoning_notified = True
-                self.call_from_thread(self._apply_event, event)
+            self._reasoning_buf.append(event.get("text", ""))
+            now = time.monotonic()
+            if now - self._last_reasoning_flush >= 0.05:
+                self._flush_reasoning(now)
             return
-        self._reasoning_notified = False
+        self._flush_reasoning(time.monotonic())
         self._flush_text(time.monotonic())
         self.call_from_thread(self._apply_event, event)
+
+    def _flush_reasoning(self, now: float) -> None:
+        if not self._reasoning_buf:
+            return
+        text = "".join(self._reasoning_buf)
+        self._reasoning_buf.clear()
+        self._last_reasoning_flush = now
+        if text:
+            self.call_from_thread(self._apply_event, {"type": "reasoning", "text": text})
 
     def _flush_text(self, now: float) -> None:
         if not self._text_buf:
@@ -484,8 +504,10 @@ class TinyCodeApp(App):
                 self._reasoning = True
                 self._refresh_hint()
                 self._update_status()
+            chat.stream_reasoning(event.get("text", ""))
             return
         self._clear_reasoning()
+        chat.end_reasoning()
         if kind == "text":
             chat.stream_assistant(event["text"])
         elif kind == "turn_end":
@@ -525,14 +547,17 @@ class TinyCodeApp(App):
 
     @work(thread=True, exclusive=True)
     def _run_agent(self, text: str) -> None:
-        self._reasoning_notified = False
         self._text_buf.clear()
+        self._reasoning_buf.clear()
+        self._last_reasoning_flush = 0.0
         try:
             self.agent.run(text)
         except Exception as exc:
+            self._flush_reasoning(time.monotonic())
             self._flush_text(time.monotonic())
             self.call_from_thread(self._agent_failed, str(exc))
         finally:
+            self._flush_reasoning(time.monotonic())
             self._flush_text(time.monotonic())
             self.call_from_thread(self._set_busy, False)
 
@@ -643,6 +668,10 @@ class TinyCodeApp(App):
                 self.action_cycle_theme()
         elif command == "/git":
             self.action_toggle_sidebar()
+        elif command == "/outside":
+            self._handle_outside(argument)
+        elif command == "/compact":
+            self.action_compact()
         elif command in ("/clear", "/new", "/reset"):
             self.action_clear_chat()
         elif command == "/sessions":
@@ -705,6 +734,94 @@ class TinyCodeApp(App):
         else:
             chat.add_notice(f"unknown command: {command} (try /help)")
 
+    def action_compact(self) -> None:
+        chat = self.query_one(ChatLog)
+        if self._busy:
+            chat.add_notice("wait for the current task to finish")
+            return
+        if self.session is None or len(self.agent.messages) <= 2:
+            chat.add_notice("nothing to compact")
+            return
+        self._set_busy(True)
+        self._compact_worker()
+
+    @work(thread=True, exclusive=True)
+    def _compact_worker(self) -> None:
+        try:
+            changed = self.agent.compact_history(force=True)
+            self.call_from_thread(self._compact_done, changed, "")
+        except Exception as exc:
+            self.call_from_thread(self._compact_done, False, str(exc))
+
+    def _compact_done(self, changed: bool, error: str) -> None:
+        if error:
+            self.query_one(ChatLog).add_error(f"compaction failed: {error}")
+        if changed:
+            self._session_dirty = True
+        self._set_busy(False)
+
+    def _handle_outside(self, argument: str) -> None:
+        chat = self.query_one(ChatLog)
+        if self._busy:
+            chat.add_notice("wait for the current task to finish")
+            return
+        parts = argument.split()
+        if not parts:
+            self._set_outside_enabled(not self.cfg.allow_outside_root)
+            return
+        key = parts[0].lower()
+        if key in ("on", "off", "allow", "block"):
+            self._set_outside_enabled(key in ("on", "allow"))
+        elif key in ("confirm", "ask"):
+            if len(parts) == 1:
+                state = "on" if self.cfg.confirm_outside_root else "off"
+                chat.add_notice(f"outside confirmation: {state}")
+                return
+            value = parts[1].lower() in ("on", "yes", "true", "1")
+            self.cfg.confirm_outside_root = value
+            self.agent.tools.confirm_outside_root = value
+            self._save_config()
+            self._update_status()
+            chat.add_notice(f"outside confirmation: {'on' if value else 'off'}")
+        elif key in ("status", "show"):
+            allowed = "allowed" if self.cfg.allow_outside_root else "blocked"
+            confirm = "on" if self.cfg.confirm_outside_root else "off"
+            chat.add_notice(f"outside workspace: {allowed}  ·  confirmation: {confirm}")
+        else:
+            chat.add_notice("usage: /outside [on|off|confirm on|off|status]")
+
+    def _set_outside_enabled(self, enabled: bool) -> None:
+        self.cfg.allow_outside_root = enabled
+        self.agent.tools.allow_outside_root = enabled
+        self._save_config()
+        self._update_status()
+        if not enabled:
+            state = "blocked"
+        elif self.cfg.confirm_outside_root:
+            state = "allowed, asks before each access"
+        else:
+            state = "allowed without confirmation"
+        self.query_one(ChatLog).add_notice(f"outside workspace: {state}")
+
+    def _confirm_outside(self, action: str, path: Path) -> bool:
+        future: Future = Future()
+        self.call_from_thread(self._outside_prompt, action, str(path), future)
+        return bool(future.result())
+
+    def _outside_prompt(self, action: str, path: str, future: Future) -> None:
+        def done(allowed) -> None:
+            if not future.done():
+                future.set_result(bool(allowed))
+
+        try:
+            self.push_screen(
+                OutsidePermission(action, path, str(self.root)),
+                done,
+            )
+        except Exception:
+            if not future.done():
+                future.set_result(False)
+
     def _set_mode(self, read_only: bool) -> None:
         self.read_only = read_only
         self.agent.set_read_only(read_only)
@@ -753,6 +870,8 @@ class TinyCodeApp(App):
             parts.append(Text(label, style="#c9c9d4"))
         else:
             parts.append(Text("no git", style="dim"))
+        if self.cfg.allow_outside_root:
+            parts.append(Text("outside", style="bold #f2e600"))
         tool_count = len(self.mcp.tools) if self.mcp is not None else 0
         parts.append(Text(f"mcp {tool_count}", style="#7ee787" if tool_count else "dim"))
         if self._busy:
