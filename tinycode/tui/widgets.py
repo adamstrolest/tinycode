@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 
-from rich.panel import Panel
 from rich.text import Text
 from textual.containers import VerticalScroll
 from textual.widgets import Markdown, Static
@@ -24,22 +23,22 @@ def _clip(value: str, limit: int = 180) -> str:
     return value if len(value) <= limit else value[: limit - 1] + "…"
 
 
-def _tool_kind(name: str) -> tuple[str, str]:
+def _tool_kind(name: str) -> tuple[str, str, str]:
     if name == "run_shell":
-        return "shell", SHELL
+        return "shell", SHELL, "shell"
     if name == "grep":
-        return "search", SEARCH
+        return "search", SEARCH, "search"
     if name == "edit_file":
-        return "edit", WRITE
+        return "edit", WRITE, "edit"
     if name == "write_file":
-        return "write", WRITE
+        return "write", WRITE, "write"
     if name == "read_file":
-        return "read", MUTED
+        return "read", MUTED, "read"
     if name == "list_dir":
-        return "list", MUTED
+        return "list", MUTED, "list"
     if "__" in name:
-        return f"mcp · {name.split('__', 1)[0]}", MCP
-    return name or "tool", MUTED
+        return f"mcp · {name.split('__', 1)[0]}", MCP, "mcp"
+    return name or "tool", MUTED, "tool"
 
 
 class ToolCard(Static):
@@ -48,6 +47,9 @@ class ToolCard(Static):
         self.tool_name = name
         self.args = args
         self.result: str | None = None
+        kind, color, css_class = _tool_kind(name)
+        self.add_class(css_class)
+        self.border_title = Text(f" {kind} ", style=f"bold {color}")
 
     def _failed(self) -> bool:
         if self.result is None:
@@ -138,11 +140,7 @@ class ToolCard(Static):
         if len(lines) > limit:
             self._add_line(body, f"… {len(lines) - limit} more lines", style="dim")
 
-    def _panel(self) -> Panel:
-        kind, color = _tool_kind(self.tool_name)
-        failed = self._failed()
-        border = ERROR if failed else color
-        title = Text(f" {kind} ", style=f"bold {border}")
+    def _body(self) -> Text:
         body = Text()
         body.append_text(self._summary())
         if self.tool_name == "edit_file":
@@ -157,21 +155,18 @@ class ToolCard(Static):
         else:
             body.append("\n")
             self._append_result(body)
-        return Panel(
-            body,
-            title=title,
-            title_align="left",
-            border_style=border,
-            expand=True,
-            padding=(0, 1),
-        )
+        return body
 
     def on_mount(self) -> None:
-        self.update(self._panel())
+        self.update(self._body())
 
     def finish(self, text: str) -> None:
         self.result = text
-        self.update(self._panel())
+        if self._failed():
+            self.add_class("failed")
+            kind, _, _ = _tool_kind(self.tool_name)
+            self.border_title = Text(f" {kind} ", style=f"bold {ERROR}")
+        self.update(self._body())
 
 
 class UserMessage(Static):

@@ -10,6 +10,7 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 - Textual TUI with streaming responses, reasoning status, and double-`esc` interruption.
 - Edit mode with file/search/shell tools, or chat mode with write and shell tools disabled.
 - Professional tool cards showing commands and output, search results, edit diffs, and writes.
+- Mouse-drag text selection copies automatically; `ctrl+c` also copies the current selection.
 - Workspace-scoped sessions with resume, rename, and per-session provider/model/mode.
 - Provider presets for NVIDIA NIM, Token Harbor, DeepSeek, OpenAI, OpenRouter, Ollama, and LM Studio.
 - Provider and model pickers, API-key entry, and optional MCP tool servers.
@@ -146,6 +147,8 @@ Tool names are sanitized and exposed as `server__tool`.
 | `ctrl+l` | New session |
 | `ctrl+q` | Quit |
 | `esc esc` | Interrupt the current run |
+| mouse drag | Select text and copy it automatically |
+| `ctrl+c` | Copy the current selection |
 
 Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/connect`) `/key`
 `/models` `/model [name]` `/git` `/sessions` `/resume [id]` `/session` `/new`

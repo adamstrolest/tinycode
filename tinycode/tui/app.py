@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from rich.markup import escape
 from rich.text import Text
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
@@ -30,7 +30,8 @@ from .widgets import ChatLog
 HELP = (
     "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git\n"
     "          /sessions  /new  /rename  /clear  /settings  /tip  /joke  /help  /exit\n"
-    "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit"
+    "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit\n"
+    "mouse: drag to select text (copied automatically) · ctrl+c also copies"
 )
 
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -145,6 +146,32 @@ class TinyCodeApp(App):
     .tool-card {
         margin: 1 0 0 0;
         width: 1fr;
+        padding: 0 1;
+        border: round $secondary;
+    }
+    .tool-card.shell {
+        border: round #f2e600;
+        border-title-color: #f2e600;
+    }
+    .tool-card.search {
+        border: round #4a5bd4;
+        border-title-color: #4a5bd4;
+    }
+    .tool-card.edit, .tool-card.write {
+        border: round #7ee787;
+        border-title-color: #7ee787;
+    }
+    .tool-card.read, .tool-card.list {
+        border: round #8a8a95;
+        border-title-color: #8a8a95;
+    }
+    .tool-card.mcp {
+        border: round #c586c0;
+        border-title-color: #c586c0;
+    }
+    .tool-card.failed {
+        border: round #ff6b6b;
+        border-title-color: #ff6b6b;
     }
     .notice {
         margin: 1 0 0 0;
@@ -213,6 +240,14 @@ class TinyCodeApp(App):
                 yield Input(placeholder="Ask, or describe an edit…", id="input")
                 yield Static("edit mode", id="mode")
         yield Static("", id="status")
+
+    def on_text_selected(self, event: events.TextSelected) -> None:
+        selected = self.screen.get_selected_text()
+        if not selected or not selected.strip():
+            return
+        self.copy_to_clipboard(selected)
+        count = len(selected)
+        self.notify(f"copied {count} character{'s' if count != 1 else ''}", timeout=1.5)
 
     def on_mount(self) -> None:
         themes.register(self)
