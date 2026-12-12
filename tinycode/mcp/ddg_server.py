@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import html
 import json
+import os
+import shutil
+import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
+from pathlib import Path
 
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
@@ -81,9 +85,61 @@ def _clean_url(url: str) -> str:
     return url
 
 
-def search(query: str, max_results: int = 8) -> str:
-    if not query.strip():
-        return "error: empty query"
+def _ddgr_command() -> list[str] | None:
+    override = os.environ.get("TINYCODE_DDGR")
+    if override:
+        return [override]
+    executable = Path(sys.executable)
+    for name in ("ddgr", "ddgr.exe"):
+        script = executable.with_name(name)
+        if script.exists():
+            return [str(script)]
+    found = shutil.which("ddgr")
+    if found:
+        return [found]
+    return None
+
+
+def _search_with_ddgr(query: str, max_results: int) -> str | None:
+    command = _ddgr_command()
+    if command is None:
+        return None
+    count = max(1, min(max_results, 25))
+    try:
+        proc = subprocess.run(
+            [*command, "--json", "--np", "-n", str(count), query],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if proc.returncode != 0:
+        return None
+    try:
+        results = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(results, list):
+        return None
+    lines = []
+    for index, item in enumerate(results[:count], 1):
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("url") or "").strip()
+        abstract = _squash(str(item.get("abstract") or ""))
+        if not title and not url:
+            continue
+        lines.append(f"{index}. {title}\n   {url}")
+        if abstract:
+            lines.append(f"   {abstract}")
+    if not lines:
+        return f"No results found for: {query}"
+    return "\n".join(lines)
+
+
+def _search_html(query: str, max_results: int) -> str:
     url = "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(query)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=20) as response:
@@ -101,6 +157,19 @@ def search(query: str, max_results: int = 8) -> str:
     if not lines:
         return f"No results found for: {query}"
     return "\n".join(lines)
+
+
+def search(query: str, max_results: int = 8) -> str:
+    if not query.strip():
+        return "error: empty query"
+    backend = os.environ.get("TINYCODE_DDG_BACKEND", "auto").strip().lower()
+    if backend != "stdlib":
+        result = _search_with_ddgr(query, max_results)
+        if result is not None:
+            return result
+        if backend == "ddgr":
+            return "error: ddgr search failed"
+    return _search_html(query, max_results)
 
 
 def _respond(request_id, result=None, error=None) -> None:

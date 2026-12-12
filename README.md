@@ -24,7 +24,7 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 - Python 3.10 or newer.
 - Linux or macOS. Native Windows is not supported; use WSL2 on 64-bit Windows.
 - Network access for remote providers; local providers such as Ollama and LM Studio work offline.
-- 32-bit Python works with the bundled search server; setup skips the optional DDG package there.
+- 32-bit Linux uses the pure-Python `ddgr` search backend; setup skips the optional DDG MCP package there.
 
 ## Install
 
@@ -54,7 +54,7 @@ Useful setup flags:
 ./setup.sh --link       # also symlink the `tinycode` command into ~/.local/bin
 ./setup.sh --no-alias   # skip the lightcode alias
 ./setup.sh --no-init    # do not write the default config
-./setup.sh --32bit      # skip optional DDG package (automatic on 32-bit Python)
+./setup.sh --32bit      # use ddgr backend instead of optional DDG package
 ./setup.sh --search     # force-install the optional DDG package
 ```
 
@@ -63,9 +63,11 @@ Without the alias or symlink, run `.venv/bin/tinycode` directly. The `PYTHON`, `
 
 ## 32-bit devices
 
-32-bit Linux works with Python 3.10+ and the bundled search server. Setup detects 32-bit Python
-and skips the optional `duckduckgo-mcp-server` package, whose MCP dependency chain pulls
-Rust-built wheels that are not available for 32-bit Linux. Use `--plain` on low-RAM machines:
+32-bit Linux works with Python 3.10+. Setup detects 32-bit Python, installs the pure-Python
+`ddgr` search tool instead of the optional `duckduckgo-mcp-server` package, and the bundled
+server uses `ddgr` automatically. The external MCP package is skipped because its MCP dependency
+chain pulls Rust-built wheels that are not available for 32-bit Linux. If `ddgr` is unavailable,
+the bundled standard-library HTML parser is still used. Use `--plain` on low-RAM machines:
 
 ```sh
 ./setup.sh --32bit
@@ -160,9 +162,12 @@ commands before running them and use chat mode when you only want analysis.
 
 tinycode can launch MCP stdio servers and expose their tools to the model. A DuckDuckGo search
 server is configured by default. The optional `duckduckgo-mcp-server[browser]` package adds an
-external implementation; when it is absent, the bundled standard-library server is used. Setup
-skips the package automatically on 32-bit Python because its MCP dependency chain needs
-Rust-built wheels.
+external implementation. When it is absent, the bundled server uses `ddgr` if installed, then
+falls back to its standard-library HTML parser. Setup skips the external package on 32-bit Python
+because its MCP dependency chain needs Rust-built wheels.
+
+Set `TINYCODE_DDG_BACKEND=ddgr` to require `ddgr`, or `TINYCODE_DDG_BACKEND=stdlib` to force the
+built-in parser.
 
 Custom servers are listed under `mcp_servers` in the settings file:
 

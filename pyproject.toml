@@ -16,6 +16,7 @@ license = { text = "MIT" }
 
 [project.optional-dependencies]
 search = ["duckduckgo-mcp-server[browser]>=0.7"]
+search-lite = ["ddgr>=2.2"]
 
 [project.scripts]
 tinycode = "tinycode.cli:main"

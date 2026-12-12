@@ -12,6 +12,7 @@ ALIAS=1
 ALIAS_NAME="lightcode"
 ALIAS_PROFILE=""
 SEARCH=auto
+DDGR=auto
 
 usage() {
     cat <<'EOF'
@@ -25,8 +26,8 @@ Options:
                (or $XDG_BIN_HOME)
   --no-init    do not create ~/.config/tinycode/config.json if it is missing
   --no-alias   do not add the lightcode alias to your shell profile
-  --32bit      skip the optional DuckDuckGo MCP package; the bundled
-               standard-library search server is used instead
+  --32bit      use the lightweight pure-Python ddgr search backend
+               instead of the optional DuckDuckGo MCP package
   --no-search  same as --32bit
   --search     force-install the optional DuckDuckGo MCP package
   -h, --help   show this help
@@ -95,8 +96,8 @@ while (($#)); do
         --link) LINK=1 ;;
         --no-init) INIT=0 ;;
         --no-alias) ALIAS=0 ;;
-        --32bit|--no-search) SEARCH=0 ;;
-        --search) SEARCH=1 ;;
+        --32bit|--no-search) SEARCH=0; DDGR=1 ;;
+        --search) SEARCH=1; DDGR=0 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
     esac
@@ -124,9 +125,11 @@ VENV="$(cd -- "$VENV" && pwd)"
 if [[ "$SEARCH" == auto ]]; then
     if "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.maxsize <= 2**32 else 1)'; then
         SEARCH=0
-        warn "32-bit Python detected; skipping optional DDG MCP package (bundled search will be used)"
+        DDGR=1
+        warn "32-bit Python detected; installing ddgr search backend instead of the DDG MCP package"
     else
         SEARCH=1
+        DDGR=0
     fi
 fi
 
@@ -152,7 +155,15 @@ say "Installing tinycode (editable)"
 if ((SEARCH)); then
     say "Installing optional DDG search package"
     if ! "${PIP[@]}" install --disable-pip-version-check 'duckduckgo-mcp-server[browser]>=0.7'; then
-        warn "optional DDG package failed; the bundled search server will be used"
+        warn "optional DDG package failed; installing ddgr instead"
+        DDGR=1
+    fi
+fi
+
+if ((DDGR)); then
+    say "Installing lightweight ddgr search backend"
+    if ! "${PIP[@]}" install --disable-pip-version-check 'ddgr>=2.2'; then
+        warn "ddgr install failed; the bundled standard-library search will be used"
     fi
 fi
 
