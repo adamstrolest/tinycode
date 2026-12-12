@@ -37,7 +37,7 @@ cd tinycode
 
 The setup script:
 
-- creates a `.venv`,
+- creates a virtual environment at `~/.lightcode/.venv`,
 - installs dependencies and tinycode in editable mode,
 - adds or updates `alias lightcode='<venv>/bin/tinycode'` in your shell profile,
 - writes `~/.config/tinycode/config.json` if it does not exist.
@@ -59,7 +59,7 @@ Useful setup flags:
 ./setup.sh --search     # force-install the optional DDG package
 ```
 
-Without the alias or symlink, run `.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
+Without the alias or symlink, run `~/.lightcode/.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
 `PROFILE` environment variables override setup defaults.
 
 ## 32-bit devices
@@ -72,7 +72,7 @@ the bundled standard-library HTML parser is still used. Use `--plain` on low-RAM
 
 ```sh
 ./setup.sh --32bit
-.venv/bin/tinycode --plain
+~/.lightcode/.venv/bin/tinycode --plain
 ```
 
 If the CPU supports 64-bit (`grep -qw lm /proc/cpuinfo && echo yes`), installing a 64-bit Linux

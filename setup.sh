@@ -5,7 +5,7 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 PYTHON="${PYTHON:-python3}"
-VENV="${VENV:-$ROOT/.venv}"
+VENV="${VENV:-$HOME/.lightcode/.venv}"
 LINK=0
 INIT=1
 ALIAS=1
@@ -34,7 +34,7 @@ Options:
 
 Environment:
   PYTHON      Python interpreter to use (default: python3)
-  VENV        virtual environment path (default: ./.venv)
+  VENV        virtual environment path (default: ~/.lightcode/.venv)
   PROFILE     shell profile to update (default: auto-detect zsh/bash/fish)
 EOF
 }
