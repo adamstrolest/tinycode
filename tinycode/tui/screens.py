@@ -30,7 +30,7 @@ ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen, OutsidePermission {
     color: $accent;
     padding: 0 0 1 0;
 }
-#picker-hint {
+.picker-hint {
     color: $text-muted;
     padding: 1 0 0 0;
 }
@@ -81,7 +81,7 @@ class OutsidePermission(ModalScreen[bool]):
         with Vertical(id="dialog"):
             yield Static("allow access outside the workspace?", id="picker-title")
             yield Static(body, id="outside-body")
-            yield Static("y allow once · n or esc deny", id="picker-hint")
+            yield Static("y allow once · n or esc deny", classes="picker-hint")
 
     def on_key(self, event) -> None:
         if event.key.lower() == "y":
@@ -127,7 +127,7 @@ class ProviderPicker(ModalScreen):
                 markup=False,
                 id="picker-list",
             )
-            yield Static("↑/↓ move · enter connect · esc cancel", id="picker-hint")
+            yield Static("↑/↓ move · enter connect · esc cancel", classes="picker-hint")
 
     def on_mount(self) -> None:
         option_list = self.query_one(OptionList)
@@ -179,7 +179,7 @@ class SessionPicker(ModalScreen):
                 markup=False,
                 id="picker-list",
             )
-            yield Static("↑/↓ move · enter resume · esc cancel", id="picker-hint")
+            yield Static("↑/↓ move · enter resume · esc cancel", classes="picker-hint")
 
     def on_mount(self) -> None:
         option_list = self.query_one(OptionList)
@@ -208,9 +208,9 @@ class ApiKeyScreen(ModalScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
             yield Static(f"connect {self.provider_name}", id="picker-title")
-            yield Static("paste the API key — it is saved to settings", id="picker-hint")
+            yield Static("paste the API key — it is saved to settings", classes="picker-hint")
             yield Input(placeholder="sk-…", password=True, id="key-input")
-            yield Static("enter connect · esc cancel", id="picker-hint")
+            yield Static("enter connect · esc cancel", classes="picker-hint")
 
     def on_mount(self) -> None:
         self.query_one(Input).focus()
@@ -239,7 +239,10 @@ class ModelPicker(ModalScreen):
             yield Static("select a model", id="picker-title")
             yield Input(placeholder="filter…", id="model-filter")
             yield OptionList(markup=False, id="picker-list")
-            yield Static("type to filter · ↓/tab for list · enter select · esc cancel", id="picker-hint")
+            yield Static(
+                "type to filter · ↓/tab for list · enter select · esc cancel",
+                classes="picker-hint",
+            )
 
     def on_mount(self) -> None:
         self._refill("")
