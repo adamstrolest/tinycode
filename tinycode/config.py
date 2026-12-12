@@ -24,6 +24,8 @@ class Config:
     stream: bool = True
     max_history_chars: int = 120_000
     compact_history: bool = True
+    check_updates: bool = True
+    update_check_hours: int = 24
     approve_shell: bool = False
     allow_outside_root: bool = False
     confirm_outside_root: bool = True
@@ -67,6 +69,13 @@ class Config:
                 pass
         if env.get("TINYCODE_NO_STREAM"):
             cfg.stream = False
+        if env.get("TINYCODE_NO_UPDATE_CHECK"):
+            cfg.check_updates = False
+        if env.get("TINYCODE_UPDATE_CHECK_HOURS"):
+            try:
+                cfg.update_check_hours = int(env["TINYCODE_UPDATE_CHECK_HOURS"])
+            except ValueError:
+                pass
         return cfg
 
     def config_path(self) -> Path:

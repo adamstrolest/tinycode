@@ -14,6 +14,7 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 - Mouse-drag text selection copies automatically; `ctrl+c` also copies the current selection.
 - Workspace-scoped sessions with resume, rename, and per-session provider/model/mode.
 - Automatic history compaction: older turns are summarized when the context budget fills.
+- Cached update checks against GitHub, with an update badge and `/update` command.
 - Provider presets for NVIDIA NIM, Token Harbor, DeepSeek, OpenAI, OpenRouter, Ollama, and LM Studio.
 - Provider and model pickers, API-key entry, and optional MCP tool servers.
 - Plain REPL and one-shot modes for scripts or minimal terminals.
@@ -95,6 +96,7 @@ lightcode --session <id|prefix>        # resume a specific session
 lightcode --list-sessions              # list saved sessions and exit
 lightcode --list-providers             # show provider presets and exit
 lightcode --init-config                # write default settings and exit
+lightcode --check-updates              # check GitHub for a newer commit and exit
 lightcode --allow-outside              # permit outside files; ask before each access
 ```
 
@@ -120,6 +122,9 @@ Environment overrides:
 | `TINYCODE_MODEL` | Model identifier |
 | `TINYCODE_MAX_STEPS` | Maximum tool-call rounds per task |
 | `TINYCODE_NO_STREAM` | Disable streaming when set |
+| `TINYCODE_NO_UPDATE_CHECK` | Disable automatic update checks |
+| `TINYCODE_UPDATE_CHECK_HOURS` | Hours between cached update checks (default 24) |
+| `TINYCODE_GITHUB_TOKEN` | Optional GitHub token (or `GITHUB_TOKEN`) to raise API rate limits |
 
 Provider presets live in the same config file. Use `/provider` and `/key` in the TUI, or
 `--provider NAME` on the command line. `/models` fetches the endpoint's model list.
@@ -132,6 +137,12 @@ allow without prompting.
 When the history exceeds `max_history_chars`, tinycode asks the model to summarize older turns
 and keeps the recent conversation. Use `/compact` to force this, or set
 `compact_history: false` to disable summarization and only drop old messages.
+
+The TUI checks GitHub for newer commits at most once every `update_check_hours` (default 24) and
+caches the result in `$XDG_CACHE_HOME/tinycode/update.json`. Set `check_updates: false`, pass
+`--no-update-check`, or set `TINYCODE_NO_UPDATE_CHECK=1` to disable it. Use `/update` or
+`--check-updates` to force a check. The checker compares a git checkout with `main`; installed
+copies without `.git` show the latest commit but cannot determine the local version.
 
 ## Sessions
 
@@ -199,7 +210,7 @@ Tool names are sanitized and exposed as `server__tool`.
 | `ctrl+c` | Copy the current selection |
 
 Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/connect`) `/key`
-`/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]` `/compact`
+`/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]` `/compact` `/update`
 `/sessions` `/resume [id]` `/session` `/new` `/rename <title>` `/clear` `/reset`
 `/settings` `/tip` `/joke` `/help` `/exit`
 
@@ -220,6 +231,7 @@ tinycode/
     ├── tools.py        # file, search, and shell tools
     ├── sessions.py     # workspace-scoped session store
     ├── gitinfo.py      # git status for the sidebar
+    ├── update.py       # cached GitHub update checks
     ├── mcp/            # MCP client, defaults, and fallback server
     └── tui/            # Textual app, screens, widgets, logo, themes, tips
 ```

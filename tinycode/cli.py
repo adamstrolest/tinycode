@@ -56,6 +56,12 @@ def run(
         False, "--no-confirm-outside", help="Do not ask before outside-workspace access."
     ),
     config: Optional[str] = typer.Option(None, "--config", help="Path to a JSON config file."),
+    check_updates: bool = typer.Option(
+        False, "--check-updates", help="Check GitHub for a newer commit and exit."
+    ),
+    no_update_check: bool = typer.Option(
+        False, "--no-update-check", help="Skip the automatic update check."
+    ),
     version: bool = typer.Option(False, "--version", help="Print version and exit."),
 ) -> None:
     if version:
@@ -63,6 +69,12 @@ def run(
         raise typer.Exit()
 
     cfg = Config.load(config)
+    if check_updates:
+        from .update import check_for_update, format_update
+
+        status = check_for_update(force=True)
+        typer.echo(format_update(status))
+        raise typer.Exit(code=1 if status.error else 0)
     if init_config:
         path = cfg.save()
         typer.echo(f"wrote {path}")
@@ -93,6 +105,8 @@ def run(
     )
     if no_stream:
         cfg.stream = False
+    if no_update_check:
+        cfg.check_updates = False
     if allow_outside:
         cfg.allow_outside_root = True
     if no_confirm_outside:
@@ -267,6 +281,16 @@ def _repl(
             agent.compact_history(force=True)
             _persist_session(store, session, cfg, agent)
             continue
+        if line == "/update":
+            from .update import check_for_update, format_update
+
+            ui.info("checking for updates…")
+            status = check_for_update(force=True, interval_hours=cfg.update_check_hours)
+            if status.error and not status.latest:
+                ui.error(format_update(status))
+            else:
+                ui.info(format_update(status))
+            continue
         if line == "/sessions":
             _print_sessions(store, root, session.id)
             continue
@@ -334,6 +358,7 @@ def _print_help() -> None:
         "/resume <n|id>        resume a session",
         "/new                  start a new session",
         "/compact              summarize older messages",
+        "/update               check GitHub for a newer commit",
         "/rename <title>       rename this session",
         "/session              show the current session",
         "/tip                  show a random tip",

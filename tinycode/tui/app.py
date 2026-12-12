@@ -22,6 +22,7 @@ from ..gitinfo import GitInfo, read_git
 from ..mcp.client import MCPManager
 from ..mcp.defaults import bundled_ddg_argv, default_mcp_servers
 from ..sessions import Session, SessionStore, new_session, title_from_text
+from ..update import UpdateStatus, check_for_update, format_update
 from . import themes
 from .logo import render_logo
 from .screens import ApiKeyScreen, ModelPicker, OutsidePermission, ProviderPicker, SessionPicker
@@ -29,7 +30,7 @@ from .tips import quick_tip, random_joke, random_tip, start_page_lines
 from .widgets import ChatLog
 
 HELP = (
-    "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git  /outside  /compact\n"
+    "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git  /outside  /compact  /update\n"
     "          /sessions  /new  /rename  /clear  /settings  /tip  /joke  /help  /exit\n"
     "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit\n"
     "mouse: drag to select text (copied automatically) · ctrl+c also copies"
@@ -235,6 +236,8 @@ class TinyCodeApp(App):
         self._start_tips = start_page_lines()
         self._quick_tip = quick_tip()
         self._logo_compact: bool | None = None
+        self._update_info: UpdateStatus | None = None
+        self._pending_update_notice: tuple[str, bool] | None = None
 
     def compose(self) -> ComposeResult:
         yield Static(render_logo(), id="logo")
@@ -279,6 +282,8 @@ class TinyCodeApp(App):
         if is_friday():
             chat.add_friday(friday_meme())
         self._sync_chrome()
+        if self.cfg.check_updates:
+            self._check_updates_worker(auto=True)
 
     def on_resize(self, event) -> None:
         self._sync_chrome(event.size)
@@ -580,6 +585,7 @@ class TinyCodeApp(App):
             self._save_session()
             if len(self.screen_stack) == 1:
                 self.query_one(Input).focus()
+            self._flush_update_notice()
         self._sync_chrome()
         self._update_status()
 
@@ -672,6 +678,9 @@ class TinyCodeApp(App):
             self._handle_outside(argument)
         elif command == "/compact":
             self.action_compact()
+        elif command == "/update":
+            chat.add_notice("checking for updates…")
+            self._check_updates_worker(auto=False)
         elif command in ("/clear", "/new", "/reset"):
             self.action_clear_chat()
         elif command == "/sessions":
@@ -759,6 +768,40 @@ class TinyCodeApp(App):
         if changed:
             self._session_dirty = True
         self._set_busy(False)
+
+    @work(thread=True, exclusive=True)
+    def _check_updates_worker(self, auto: bool) -> None:
+        try:
+            status = check_for_update(interval_hours=self.cfg.update_check_hours)
+        except Exception as exc:
+            status = UpdateStatus(error=str(exc))
+        self.call_from_thread(self._updates_ready, status, auto)
+
+    def _updates_ready(self, status: UpdateStatus, auto: bool) -> None:
+        self._update_info = status
+        self._update_status()
+        if not status.available and auto:
+            return
+        is_error = bool(status.error and not status.latest)
+        text = format_update(status)
+        if self._busy:
+            self._pending_update_notice = (text, is_error)
+            return
+        self._show_update_notice(text, is_error)
+
+    def _show_update_notice(self, text: str, is_error: bool) -> None:
+        chat = self.query_one(ChatLog)
+        if is_error:
+            chat.add_error(text)
+        else:
+            chat.add_notice(text)
+
+    def _flush_update_notice(self) -> None:
+        if self._pending_update_notice is None:
+            return
+        text, is_error = self._pending_update_notice
+        self._pending_update_notice = None
+        self._show_update_notice(text, is_error)
 
     def _handle_outside(self, argument: str) -> None:
         chat = self.query_one(ChatLog)
@@ -874,6 +917,8 @@ class TinyCodeApp(App):
             parts.append(Text("outside", style="bold #f2e600"))
         tool_count = len(self.mcp.tools) if self.mcp is not None else 0
         parts.append(Text(f"mcp {tool_count}", style="#7ee787" if tool_count else "dim"))
+        if self._update_info is not None and self._update_info.available:
+            parts.append(Text("update", style="bold #7ee787"))
         if self._busy:
             if self._interrupting:
                 label = "stopping…"
