@@ -11,20 +11,25 @@ INIT=1
 ALIAS=1
 ALIAS_NAME="lightcode"
 ALIAS_PROFILE=""
+SEARCH=auto
 
 usage() {
     cat <<'EOF'
-Usage: ./setup.sh [--link] [--no-init] [--no-alias]
+Usage: ./setup.sh [--link] [--no-init] [--no-alias] [--32bit] [--search]
 
 Create a virtual environment, install tinycode in editable mode, add a
 `lightcode` shell alias, and optionally write the default config.
 
 Options:
-  --link      also symlink the tinycode command into ~/.local/bin
-              (or $XDG_BIN_HOME)
-  --no-init   do not create ~/.config/tinycode/config.json if it is missing
-  --no-alias  do not add the lightcode alias to your shell profile
-  -h, --help  show this help
+  --link       also symlink the tinycode command into ~/.local/bin
+               (or $XDG_BIN_HOME)
+  --no-init    do not create ~/.config/tinycode/config.json if it is missing
+  --no-alias   do not add the lightcode alias to your shell profile
+  --32bit      skip the optional DuckDuckGo MCP package; the bundled
+               standard-library search server is used instead
+  --no-search  same as --32bit
+  --search     force-install the optional DuckDuckGo MCP package
+  -h, --help   show this help
 
 Environment:
   PYTHON      Python interpreter to use (default: python3)
@@ -90,6 +95,8 @@ while (($#)); do
         --link) LINK=1 ;;
         --no-init) INIT=0 ;;
         --no-alias) ALIAS=0 ;;
+        --32bit|--no-search) SEARCH=0 ;;
+        --search) SEARCH=1 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; die "unknown option: $1" ;;
     esac
@@ -114,6 +121,15 @@ VENV="$(cd -- "$VENV" && pwd)"
 "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
     || die "$VENV is too old; remove it or set VENV to a Python 3.10+ environment"
 
+if [[ "$SEARCH" == auto ]]; then
+    if "$VENV/bin/python" -c 'import sys; sys.exit(0 if sys.maxsize <= 2**32 else 1)'; then
+        SEARCH=0
+        warn "32-bit Python detected; skipping optional DDG MCP package (bundled search will be used)"
+    else
+        SEARCH=1
+    fi
+fi
+
 PIP=()
 if "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
     PIP=("$VENV/bin/python" -m pip)
@@ -132,6 +148,13 @@ fi
 
 say "Installing tinycode (editable)"
 "${PIP[@]}" install --disable-pip-version-check -e "$ROOT"
+
+if ((SEARCH)); then
+    say "Installing optional DDG search package"
+    if ! "${PIP[@]}" install --disable-pip-version-check 'duckduckgo-mcp-server[browser]>=0.7'; then
+        warn "optional DDG package failed; the bundled search server will be used"
+    fi
+fi
 
 [[ -x "$VENV/bin/tinycode" ]] || die "installation finished but $VENV/bin/tinycode is missing"
 

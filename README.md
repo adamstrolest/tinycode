@@ -24,6 +24,7 @@ model-driven tool loop. It can also run as a plain line REPL or one-shot command
 - Python 3.10 or newer.
 - Linux, macOS, or another terminal environment supported by Textual.
 - Network access for remote providers; local providers such as Ollama and LM Studio work offline.
+- 32-bit Python works with the bundled search server; setup skips the optional DDG package there.
 
 ## Install
 
@@ -53,6 +54,8 @@ Useful setup flags:
 ./setup.sh --link       # also symlink the `tinycode` command into ~/.local/bin
 ./setup.sh --no-alias   # skip the lightcode alias
 ./setup.sh --no-init    # do not write the default config
+./setup.sh --32bit      # skip optional DDG package (automatic on 32-bit Python)
+./setup.sh --search     # force-install the optional DDG package
 ```
 
 Without the alias or symlink, run `.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
@@ -135,7 +138,10 @@ commands before running them and use chat mode when you only want analysis.
 ## MCP
 
 tinycode can launch MCP stdio servers and expose their tools to the model. A DuckDuckGo search
-server is configured by default; the bundled fallback uses curl TLS impersonation when available.
+server is configured by default. The optional `duckduckgo-mcp-server[browser]` package adds an
+external implementation; when it is absent, the bundled standard-library server is used. Setup
+skips the package automatically on 32-bit Python because its MCP dependency chain needs
+Rust-built wheels.
 
 Custom servers are listed under `mcp_servers` in the settings file:
 
