@@ -34,17 +34,21 @@ class MCPClient:
             bufsize=1,
             env=env,
         )
-        self._request(
-            "initialize",
-            {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {},
-                "clientInfo": {"name": "tinycode", "version": "0.1.0"},
-            },
-        )
-        self._notify("notifications/initialized", {})
-        result = self._request("tools/list", {})
-        self.tools = result.get("tools", []) if isinstance(result, dict) else []
+        try:
+            self._request(
+                "initialize",
+                {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {},
+                    "clientInfo": {"name": "lightcode", "version": "0.1.0"},
+                },
+            )
+            self._notify("notifications/initialized", {})
+            result = self._request("tools/list", {})
+            self.tools = result.get("tools", []) if isinstance(result, dict) else []
+        except Exception:
+            self.stop()
+            raise
 
     def _send(self, obj: dict) -> None:
         if self.proc is None or self.proc.stdin is None:
@@ -79,6 +83,8 @@ class MCPClient:
                 try:
                     message = json.loads(line)
                 except json.JSONDecodeError:
+                    continue
+                if not isinstance(message, dict):
                     continue
                 if message.get("id") != request_id:
                     continue

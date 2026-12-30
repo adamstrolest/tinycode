@@ -10,7 +10,7 @@ from .client import Client
 from .config import Config
 from .tools import Tools
 
-SYSTEM_PROMPT = """You are tinycode, a fast terminal coding agent powered by an OpenAI-compatible model.
+SYSTEM_PROMPT = """You are LightCode, a fast terminal coding agent powered by an OpenAI-compatible model.
 
 You help the user inspect, edit, and run code inside their current workspace.
 
@@ -190,7 +190,7 @@ class Agent:
             args = json.loads(raw_args)
             if not isinstance(args, dict):
                 raise ValueError("arguments must be a JSON object")
-        except (json.JSONDecodeError, ValueError) as exc:
+        except (TypeError, ValueError) as exc:
             result = f"error: invalid tool arguments: {exc}"
             self.emit({"type": "error", "text": result})
         else:

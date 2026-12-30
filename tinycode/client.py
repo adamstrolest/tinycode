@@ -62,7 +62,9 @@ class Client:
             obj = json.loads(raw)
         except json.JSONDecodeError:
             raise APIError(f"invalid JSON response: {raw[:500]!r}") from None
-        if isinstance(obj, dict) and obj.get("error"):
+        if not isinstance(obj, dict):
+            raise APIError("response was not a JSON object")
+        if obj.get("error"):
             raise APIError(str(obj["error"]))
         choices = obj.get("choices") or []
         if not choices:
@@ -126,6 +128,8 @@ class Client:
                     continue
                 if isinstance(obj, dict) and obj.get("error"):
                     raise APIError(str(obj["error"]))
+                if not isinstance(obj, dict):
+                    continue
                 choices = obj.get("choices") or []
                 if not choices:
                     continue

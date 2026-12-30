@@ -22,6 +22,7 @@ class Config:
     max_tokens: int = 0
     max_steps: int = 30
     stream: bool = True
+    show_reasoning: bool = False
     max_history_chars: int = 120_000
     compact_history: bool = True
     check_updates: bool = True
@@ -69,6 +70,8 @@ class Config:
                 pass
         if env.get("TINYCODE_NO_STREAM"):
             cfg.stream = False
+        if env.get("TINYCODE_SHOW_REASONING"):
+            cfg.show_reasoning = True
         if env.get("TINYCODE_NO_UPDATE_CHECK"):
             cfg.check_updates = False
         if env.get("TINYCODE_UPDATE_CHECK_HOURS"):

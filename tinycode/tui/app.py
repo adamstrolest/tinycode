@@ -13,6 +13,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
+from textual.screen import Screen
 from textual.widgets import Input, Static
 
 from ..agent import Agent
@@ -30,7 +31,7 @@ from .tips import quick_tip, random_joke, random_tip, start_page_lines
 from .widgets import ChatLog
 
 HELP = (
-    "commands: /mode  /chat  /theme  /provider  /key  /models  /model  /git  /outside  /compact  /update\n"
+    "commands: /mode  /chat  /theme  /reasoning  /provider  /key  /models  /model  /git  /outside  /compact  /update\n"
     "          /sessions  /new  /rename  /clear  /settings  /tip  /joke  /help  /exit\n"
     "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit\n"
     "mouse: drag to select text (copied automatically) · ctrl+c also copies"
@@ -39,6 +40,24 @@ HELP = (
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 IDLE_HINT = "enter send  ·  double esc stops  ·  ctrl+o mode"
 INTERRUPT_WINDOW = 0.9
+
+
+def _patch_textual_selection() -> None:
+    original = Screen.get_widget_and_offset_at
+    if getattr(original, "_tinycode_safe", False):
+        return
+
+    def get_widget_and_offset_at(self, x, y):
+        widget, offset = original(self, x, y)
+        if widget is not None and not widget.is_attached:
+            return None, None
+        return widget, offset
+
+    get_widget_and_offset_at._tinycode_safe = True
+    Screen.get_widget_and_offset_at = get_widget_and_offset_at
+
+
+_patch_textual_selection()
 
 
 class TinyCodeApp(App):
@@ -405,6 +424,15 @@ class TinyCodeApp(App):
         if sidebar.has_class("visible"):
             self._render_sidebar()
 
+    def _sync_session_identity(self) -> None:
+        if self.session is None:
+            return
+        self.session.provider = self.cfg.active_provider or ""
+        self.session.model = self.cfg.model
+        self._session_dirty = True
+        if not self._busy:
+            self._save_session()
+
     def action_show_sessions(self) -> None:
         if self._busy:
             self.query_one(ChatLog).add_notice("wait for the current task to finish")
@@ -427,7 +455,7 @@ class TinyCodeApp(App):
             return
         self._activate_session(session)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="mcp")
     def _launch_mcps(self) -> None:
         manager = MCPManager()
         defaults = default_mcp_servers()
@@ -445,6 +473,7 @@ class TinyCodeApp(App):
             )
         manager.start_all()
         if defaults and not manager.tools:
+            manager.stop_all()
             fallback = MCPManager()
             argv = bundled_ddg_argv()
             fallback.add("ddg-search", argv[0], argv[1:])
@@ -509,7 +538,8 @@ class TinyCodeApp(App):
                 self._reasoning = True
                 self._refresh_hint()
                 self._update_status()
-            chat.stream_reasoning(event.get("text", ""))
+            if self.cfg.show_reasoning:
+                chat.stream_reasoning(event.get("text", ""))
             return
         self._clear_reasoning()
         chat.end_reasoning()
@@ -550,7 +580,7 @@ class TinyCodeApp(App):
         self._set_busy(True)
         self._run_agent(text)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="agent")
     def _run_agent(self, text: str) -> None:
         self._text_buf.clear()
         self._reasoning_buf.clear()
@@ -570,7 +600,9 @@ class TinyCodeApp(App):
         hint = ""
         if "401" in message or "403" in message:
             hint = " — run /key to update the key"
-        self.query_one(ChatLog).add_error(message + hint)
+        chat = self.query_one(ChatLog)
+        chat.end_assistant()
+        chat.add_error(message + hint)
 
     def _set_busy(self, busy: bool) -> None:
         self._busy = busy
@@ -659,6 +691,12 @@ class TinyCodeApp(App):
         command = parts[0].lower()
         argument = parts[1].strip() if len(parts) > 1 else ""
         chat = self.query_one(ChatLog)
+        if self._busy and command in ("/provider", "/connect", "/key", "/models"):
+            chat.add_notice("wait for the current task to finish")
+            return
+        if self._busy and command == "/model" and argument:
+            chat.add_notice("wait for the current task to finish")
+            return
         if command in ("/exit", "/quit"):
             self.exit()
         elif command == "/mode":
@@ -672,6 +710,12 @@ class TinyCodeApp(App):
                 self._apply_theme(argument)
             else:
                 self.action_cycle_theme()
+        elif command == "/reasoning":
+            self.cfg.show_reasoning = not self.cfg.show_reasoning
+            self._save_config()
+            self.query_one(ChatLog).add_notice(
+                f"reasoning: {'shown' if self.cfg.show_reasoning else 'hidden'}"
+            )
         elif command == "/git":
             self.action_toggle_sidebar()
         elif command == "/outside":
@@ -754,7 +798,7 @@ class TinyCodeApp(App):
         self._set_busy(True)
         self._compact_worker()
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="compact")
     def _compact_worker(self) -> None:
         try:
             changed = self.agent.compact_history(force=True)
@@ -769,7 +813,7 @@ class TinyCodeApp(App):
             self._session_dirty = True
         self._set_busy(False)
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="update")
     def _check_updates_worker(self, auto: bool) -> None:
         try:
             status = check_for_update(interval_hours=self.cfg.update_check_hours)
@@ -888,7 +932,7 @@ class TinyCodeApp(App):
     def _refresh_git(self) -> None:
         self._refresh_git_worker()
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="git")
     def _refresh_git_worker(self) -> None:
         info = read_git(self.root)
         self.call_from_thread(self._git_ready, info)
@@ -941,6 +985,7 @@ class TinyCodeApp(App):
         self.cfg.model = model
         self.agent.client.model = model
         self._save_config()
+        self._sync_session_identity()
         self._update_status()
         self.query_one(ChatLog).add_notice(f"model: {model}")
 
@@ -987,6 +1032,7 @@ class TinyCodeApp(App):
         self.cfg.apply_provider(provider, api_key=api_key)
         self._sync_client()
         self._save_config(notify=api_key is not None)
+        self._sync_session_identity()
         self._update_status()
         self.query_one(ChatLog).add_notice(
             f"provider: {self.cfg.active_provider}  {self.cfg.base_url}  model: {self.cfg.model}"
@@ -1015,7 +1061,7 @@ class TinyCodeApp(App):
         self.query_one(ChatLog).add_notice(f"loading models from {self.cfg.base_url} …")
         self._fetch_models()
 
-    @work(thread=True, exclusive=True)
+    @work(thread=True, exclusive=True, group="models")
     def _fetch_models(self) -> None:
         try:
             models = self.agent.client.list_models()

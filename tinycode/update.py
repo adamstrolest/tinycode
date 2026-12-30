@@ -298,7 +298,7 @@ def format_update(status: UpdateStatus) -> str:
     if status.error and not status.latest:
         return f"update check failed: {status.error}"
     if status.status == "identical":
-        line = f"tinycode is up to date ({status.local_short or status.latest_short})"
+        line = f"LightCode is up to date ({status.local_short or status.latest_short})"
     elif status.status == "ahead":
         line = f"local checkout is ahead of main ({status.local_short})"
     elif status.status == "unpublished":

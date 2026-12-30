@@ -17,7 +17,13 @@ def ddgr_available() -> bool:
     return shutil.which("ddgr") is not None
 
 
+def is_32bit() -> bool:
+    return sys.maxsize <= 2**32
+
+
 def standard_ddg_argv() -> list[str]:
+    if is_32bit():
+        return bundled_ddg_argv()
     script = Path(sys.executable).with_name("duckduckgo-mcp-server")
     if script.exists():
         return [str(script)]
@@ -33,6 +39,10 @@ def standard_ddg_argv() -> list[str]:
 
 
 def standard_ddg_env() -> dict:
+    if is_32bit():
+        if ddgr_available():
+            return {"TINYCODE_DDG_BACKEND": "ddgr"}
+        return {}
     if importlib.util.find_spec("curl_cffi") is not None:
         return {"DDG_SEARCH_BACKEND": "curl"}
     return {}

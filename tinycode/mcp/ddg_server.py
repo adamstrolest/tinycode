@@ -185,7 +185,9 @@ def _respond(request_id, result=None, error=None) -> None:
 def _handle(message: dict) -> None:
     request_id = message.get("id")
     method = message.get("method")
-    params = message.get("params") or {}
+    params = message.get("params")
+    if not isinstance(params, dict):
+        params = {}
 
     if method == "initialize":
         _respond(
@@ -200,7 +202,9 @@ def _handle(message: dict) -> None:
         _respond(request_id, {"tools": TOOLS})
     elif method == "tools/call":
         name = params.get("name")
-        arguments = params.get("arguments") or {}
+        arguments = params.get("arguments")
+        if not isinstance(arguments, dict):
+            arguments = {}
         if name != "search":
             _respond(
                 request_id,

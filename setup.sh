@@ -18,7 +18,7 @@ usage() {
     cat <<'EOF'
 Usage: ./setup.sh [--link] [--no-init] [--no-alias] [--32bit] [--search]
 
-Create a virtual environment, install tinycode in editable mode, add a
+Create a virtual environment, install LightCode (package `tinycode`) in editable mode, add a
 `lightcode` shell alias, and optionally write the default config.
 
 Options:
@@ -81,7 +81,7 @@ add_alias() {
         END {
             if (!seen) {
                 print ""
-                print "# tinycode setup"
+                print "# lightcode setup"
                 print line
             }
         }
@@ -106,7 +106,7 @@ done
 
 command -v "$PYTHON" >/dev/null 2>&1 || die "Python not found: $PYTHON"
 "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' \
-    || die "tinycode requires Python 3.10 or newer (found $("$PYTHON" -c 'import platform; print(platform.python_version())'))"
+    || die "LightCode requires Python 3.10 or newer (found $("$PYTHON" -c 'import platform; print(platform.python_version())'))"
 
 say "Using Python $("$PYTHON" -c 'import platform; print(platform.python_version())') at $VENV"
 
@@ -149,7 +149,7 @@ else
     fi
 fi
 
-say "Installing tinycode (editable)"
+say "Installing LightCode (editable)"
 "${PIP[@]}" install --disable-pip-version-check -e "$ROOT"
 
 if ((SEARCH)); then

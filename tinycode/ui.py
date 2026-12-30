@@ -54,7 +54,7 @@ def tool_result(text: str) -> None:
 
 
 def banner(model: str, base_url: str) -> None:
-    sys.stdout.write(_paint("1", "tinycode") + _paint("2", f"  model={model}  endpoint={base_url}") + "\n")
+    sys.stdout.write(_paint("1", "LightCode") + _paint("2", f"  model={model}  endpoint={base_url}") + "\n")
     sys.stdout.write(_paint("2", "Type a task, or /help for commands. Ctrl-D or /exit to quit.") + "\n")
     if is_friday():
         sys.stdout.write(_paint("33;1", friday_meme()) + "\n")

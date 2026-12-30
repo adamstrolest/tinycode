@@ -150,7 +150,7 @@ class Tools:
             return handler(args or {})
         except KeyError as exc:
             return f"error: missing argument {exc}"
-        except (ValueError, OSError) as exc:
+        except Exception as exc:
             return f"error: {exc}"
 
     def _resolve(self, raw: str, action: str = "access") -> Path:
@@ -247,6 +247,17 @@ class Tools:
                 lines.append(f"{entry.name} ({size} bytes)")
         return "\n".join(lines) or "(empty)"
 
+    def _grep_path_allowed(self, candidate: Path) -> bool:
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            return False
+        try:
+            resolved.relative_to(self.root)
+        except ValueError:
+            return self.allow_outside_root and not self.confirm_outside_root
+        return True
+
     def grep(self, args: dict) -> str:
         try:
             pattern = re.compile(args["pattern"])
@@ -255,6 +266,11 @@ class Tools:
         target = self._resolve(args.get("path", "."), "search")
         include = args.get("include")
         max_matches = max(1, int(args.get("max_matches", 200)))
+        try:
+            target.relative_to(self.root)
+            target_inside = True
+        except ValueError:
+            target_inside = False
 
         files: list[Path] = []
         if target.is_file():
@@ -266,6 +282,8 @@ class Tools:
                 if not candidate.is_file():
                     continue
                 if include and not fnmatch.fnmatch(candidate.name, include):
+                    continue
+                if target_inside and not self._grep_path_allowed(candidate):
                     continue
                 files.append(candidate)
 

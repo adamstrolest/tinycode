@@ -314,7 +314,8 @@ class ChatLog(VerticalScroll):
 
     def add_tool_call(self, name: str, args: dict) -> None:
         self.end_reasoning()
-        self._current = None
+        if self._current is not None:
+            self.end_assistant()
         if self._pending_tool is not None:
             self._pending_tool.finish("error: no result (interrupted)")
         card = ToolCard(name, args)

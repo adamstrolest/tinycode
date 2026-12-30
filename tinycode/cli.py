@@ -65,7 +65,7 @@ def run(
     version: bool = typer.Option(False, "--version", help="Print version and exit."),
 ) -> None:
     if version:
-        typer.echo(f"tinycode {__version__}")
+        typer.echo(f"LightCode {__version__}")
         raise typer.Exit()
 
     cfg = Config.load(config)

@@ -29,7 +29,7 @@ TIPS: tuple[str, ...] = (
     "Use --plain when you want a small line-based REPL instead of the TUI.",
     "Use --no-stream if a provider streams badly or corrupts partial text.",
     "Use --max-steps to stop runaway tool loops before they start.",
-    "Use --workspace to point tinycode at another directory.",
+    "Use --workspace to point LightCode at another directory.",
     "Use --config to keep separate settings files for separate projects.",
     "Use --init-config to write a starter settings file.",
     "Use --list-providers to compare presets without opening the TUI.",

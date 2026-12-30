@@ -1,13 +1,16 @@
-# tinycode
+# LightCode
 
 A tiny, low-RAM terminal coding agent for OpenAI-compatible APIs, with a Textual TUI.
 
-`tinycode` reads and edits files, searches a workspace, and runs shell commands through a
+LightCode reads and edits files, searches a workspace, and runs shell commands through a
 model-driven tool loop. It can also run as a plain line REPL or one-shot command.
+
+The repository, Python package, and compatibility command remain `tinycode`; the app is branded
+LightCode.
 
 ## Features
 
-- Textual TUI with streaming responses, inline Markdown reasoning, and double-`esc` interruption.
+- Textual TUI with streaming responses and double-`esc` interruption; reasoning is hidden by default.
 - Edit mode with file/search/shell tools, or chat mode with write and shell tools disabled.
 - Professional tool cards showing commands and output, search results, edit diffs, and writes.
 - Optional outside-workspace file access with a permission dialog for each request.
@@ -38,7 +41,7 @@ cd tinycode
 The setup script:
 
 - creates a virtual environment at `~/.lightcode/.venv`,
-- installs dependencies and tinycode in editable mode,
+- installs dependencies and the `tinycode` package in editable mode,
 - adds or updates `alias lightcode='<venv>/bin/tinycode'` in your shell profile,
 - writes `~/.config/tinycode/config.json` if it does not exist.
 
@@ -65,10 +68,11 @@ Without the alias or symlink, run `~/.lightcode/.venv/bin/tinycode` directly. Th
 ## 32-bit devices
 
 32-bit Linux works with Python 3.10+. Setup detects 32-bit Python, installs the pure-Python
-`ddgr` search tool instead of the optional `duckduckgo-mcp-server` package, and the bundled
-server uses `ddgr` automatically. The external MCP package is skipped because its MCP dependency
-chain pulls Rust-built wheels that are not available for 32-bit Linux. If `ddgr` is unavailable,
-the bundled standard-library HTML parser is still used. Use `--plain` on low-RAM machines:
+`ddgr` search tool instead of the optional `duckduckgo-mcp-server` package. On 32-bit Python the
+bundled server is always selected and uses `ddgr` (even if an old external package is still
+installed). The external MCP package is skipped because its MCP dependency chain pulls Rust-built
+wheels that are not available for 32-bit Linux. If `ddgr` is unavailable, the bundled
+standard-library HTML parser is still used. Use `--plain` on low-RAM machines:
 
 ```sh
 ./setup.sh --32bit
@@ -82,7 +86,7 @@ supported by current Python and macOS releases.
 ## Windows
 
 Native Windows is not supported. `setup.sh` is Bash-only, the shell tool runs commands through
-`cmd.exe`, and tinycode is built for Linux/macOS terminal behavior. On 64-bit Windows, use WSL2
+`cmd.exe`, and LightCode is built for Linux/macOS terminal behavior. On 64-bit Windows, use WSL2
 with a Linux distribution. 32-bit Windows cannot run WSL2, so it is not a supported target.
 
 ## Quick start
@@ -122,6 +126,7 @@ Environment overrides:
 | `TINYCODE_MODEL` | Model identifier |
 | `TINYCODE_MAX_STEPS` | Maximum tool-call rounds per task |
 | `TINYCODE_NO_STREAM` | Disable streaming when set |
+| `TINYCODE_SHOW_REASONING` | Show model reasoning in the TUI |
 | `TINYCODE_NO_UPDATE_CHECK` | Disable automatic update checks |
 | `TINYCODE_UPDATE_CHECK_HOURS` | Hours between cached update checks (default 24) |
 | `TINYCODE_GITHUB_TOKEN` | Optional GitHub token (or `GITHUB_TOKEN`) to raise API rate limits |
@@ -134,7 +139,7 @@ or pass `--allow-outside`. When enabled, the default `confirm_outside_root: true
 for permission before each outside access. Set it to `false` or pass `--no-confirm-outside` to
 allow without prompting.
 
-When the history exceeds `max_history_chars`, tinycode asks the model to summarize older turns
+When the history exceeds `max_history_chars`, LightCode asks the model to summarize older turns
 and keeps the recent conversation. Use `/compact` to force this, or set
 `compact_history: false` to disable summarization and only drop old messages.
 
@@ -143,6 +148,9 @@ caches the result in `$XDG_CACHE_HOME/tinycode/update.json`. Set `check_updates:
 `--no-update-check`, or set `TINYCODE_NO_UPDATE_CHECK=1` to disable it. Use `/update` or
 `--check-updates` to force a check. The checker compares a git checkout with `main`; installed
 copies without `.git` show the latest commit but cannot determine the local version.
+
+Model reasoning is hidden by default. Toggle it in the TUI with `/reasoning`, set
+`show_reasoning: true`, or set `TINYCODE_SHOW_REASONING=1`.
 
 ## Sessions
 
@@ -171,7 +179,7 @@ commands before running them and use chat mode when you only want analysis.
 
 ## MCP
 
-tinycode can launch MCP stdio servers and expose their tools to the model. A DuckDuckGo search
+LightCode can launch MCP stdio servers and expose their tools to the model. A DuckDuckGo search
 server is configured by default. The optional `duckduckgo-mcp-server[browser]` package adds an
 external implementation. When it is absent, the bundled server uses `ddgr` if installed, then
 falls back to its standard-library HTML parser. Setup skips the external package on 32-bit Python
@@ -209,7 +217,7 @@ Tool names are sanitized and exposed as `server__tool`.
 | mouse drag | Select text and copy it automatically |
 | `ctrl+c` | Copy the current selection |
 
-Commands: `/mode` `/chat` `/edit` `/theme [name]` `/provider [name]` (alias `/connect`) `/key`
+Commands: `/mode` `/chat` `/edit` `/theme [name]` `/reasoning` `/provider [name]` (alias `/connect`) `/key`
 `/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]` `/compact` `/update`
 `/sessions` `/resume [id]` `/session` `/new` `/rename <title>` `/clear` `/reset`
 `/settings` `/tip` `/joke` `/help` `/exit`
