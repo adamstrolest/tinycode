@@ -80,12 +80,15 @@ def run(
         typer.echo(f"wrote {path}")
         raise typer.Exit()
     if list_providers:
-        typer.echo(f"{'NAME':<22} {'BASE URL':<42} MODEL")
+        typer.echo(f"{'NAME':<28} {'BASE URL':<50} {'MODEL':<44} MAX")
         for preset in cfg.providers:
+            budget = int(preset.get("max_tokens") or 0)
+            budget_text = f"{budget // 1024}k" if budget and budget % 1024 == 0 else (str(budget) if budget else "auto")
             typer.echo(
-                f"{preset.get('name', ''):<22} "
-                f"{preset.get('base_url', ''):<42} "
-                f"{preset.get('model', '')}"
+                f"{preset.get('name', ''):<28} "
+                f"{preset.get('base_url', ''):<50} "
+                f"{preset.get('model', ''):<44} "
+                f"{budget_text}"
             )
         raise typer.Exit()
     if provider:

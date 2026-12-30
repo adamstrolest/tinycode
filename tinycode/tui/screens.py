@@ -8,12 +8,12 @@ from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Input, OptionList, Static
+from textual.widgets import Button, Input, OptionList, Static
 
 from ..sessions import Session
 
 PICKER_CSS = """
-ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen, OutsidePermission {
+ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen, CustomProviderScreen, OutsidePermission {
     align: center middle;
 }
 #dialog {
@@ -43,7 +43,14 @@ ProviderPicker, ModelPicker, SessionPicker, ApiKeyScreen, OutsidePermission {
     width: 1fr;
     margin: 0 0 1 0;
 }
-#key-input {
+#key-input, #custom-name, #custom-base, #custom-model, #custom-key {
+    width: 1fr;
+    margin: 0 0 1 0;
+}
+#custom-error {
+    color: $error;
+}
+#custom-save {
     width: 1fr;
 }
 #outside-body {
@@ -113,10 +120,17 @@ class ProviderPicker(ModalScreen):
         text = Text()
         text.append(f" {marker} ", style="bold #7ee787" if selected else "dim")
         text.append(str(provider.get("name", "?")), style="bold")
-        text.append(f"  {_host(str(provider.get('base_url', '')))}", style="dim")
+        base_url = str(provider.get("base_url") or "")
+        if base_url:
+            text.append(f"  {_host(base_url)}", style="dim")
+        else:
+            text.append("  custom endpoint", style="dim")
         model = provider.get("model")
         if model:
             text.append(f"  ·  {model}", style="dim #4a5bd4")
+        budget = provider.get("max_tokens") or 0
+        if budget:
+            text.append(f"  ·  {budget} tok", style="dim #7ee787")
         return text
 
     def compose(self) -> ComposeResult:
@@ -219,6 +233,94 @@ class ApiKeyScreen(ModalScreen):
     def _submitted(self, event: Input.Submitted) -> None:
         event.stop()
         self.dismiss(event.value.strip() or None)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class CustomProviderScreen(ModalScreen):
+    CSS = PICKER_CSS
+    BINDINGS = [Binding("escape", "cancel", "cancel")]
+
+    def __init__(self, provider: dict | None = None) -> None:
+        super().__init__()
+        self.provider = dict(provider) if provider else {}
+
+    def compose(self) -> ComposeResult:
+        provider = self.provider
+        with Vertical(id="dialog"):
+            yield Static("custom OpenAI-compatible provider", id="picker-title")
+            yield Input(
+                value=str(provider.get("name") or "Custom"),
+                placeholder="provider name",
+                id="custom-name",
+            )
+            yield Input(
+                value=str(provider.get("base_url") or ""),
+                placeholder="https://api.example.com/v1",
+                id="custom-base",
+            )
+            yield Input(
+                value=str(provider.get("model") or ""),
+                placeholder="model name",
+                id="custom-model",
+            )
+            yield Input(
+                value=str(provider.get("api_key") or ""),
+                placeholder="API key (optional for local endpoints)",
+                password=True,
+                id="custom-key",
+            )
+            yield Static("", id="custom-error")
+            yield Button("save", id="custom-save", variant="primary")
+            yield Static("enter next · click save · esc cancel", classes="picker-hint")
+
+    def on_mount(self) -> None:
+        self.query_one("#custom-name", Input).focus()
+
+    @on(Input.Submitted)
+    def _submitted(self, event: Input.Submitted) -> None:
+        event.stop()
+        order = ["custom-name", "custom-base", "custom-model", "custom-key"]
+        current = event.input.id
+        if current in order and order.index(current) + 1 < len(order):
+            self.query_one(f"#{order[order.index(current) + 1]}", Input).focus()
+        else:
+            self._save()
+
+    @on(Button.Pressed, "#custom-save")
+    def _save_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        self._save()
+
+    def _save(self) -> None:
+        name = self.query_one("#custom-name", Input).value.strip() or "Custom"
+        base_url = self.query_one("#custom-base", Input).value.strip().rstrip("/")
+        model = self.query_one("#custom-model", Input).value.strip()
+        api_key = self.query_one("#custom-key", Input).value.strip()
+        error = self.query_one("#custom-error", Static)
+        if not base_url:
+            error.update("base URL is required")
+            return
+        if not (base_url.startswith("http://") or base_url.startswith("https://")):
+            error.update("base URL must start with http:// or https://")
+            return
+        if not model:
+            error.update("model is required")
+            return
+        provider = dict(self.provider)
+        provider.update(
+            {
+                "name": name,
+                "base_url": base_url,
+                "model": model,
+                "api_key": api_key,
+                "api_key_env": "",
+                "max_tokens": 0,
+                "custom": True,
+            }
+        )
+        self.dismiss(provider)
 
     def action_cancel(self) -> None:
         self.dismiss(None)

@@ -26,12 +26,19 @@ from ..sessions import Session, SessionStore, new_session, title_from_text
 from ..update import UpdateStatus, check_for_update, format_update
 from . import themes
 from .logo import render_logo
-from .screens import ApiKeyScreen, ModelPicker, OutsidePermission, ProviderPicker, SessionPicker
+from .screens import (
+    ApiKeyScreen,
+    CustomProviderScreen,
+    ModelPicker,
+    OutsidePermission,
+    ProviderPicker,
+    SessionPicker,
+)
 from .tips import quick_tip, random_joke, random_tip, start_page_lines
 from .widgets import ChatLog
 
 HELP = (
-    "commands: /mode  /chat  /theme  /reasoning  /provider  /key  /models  /model  /git  /outside  /compact  /update\n"
+    "commands: /mode  /chat  /theme [name|ai <prompt>]  /reasoning  /provider  /key  /models  /model  /git  /outside  /compact  /update\n"
     "          /sessions  /new  /rename  /clear  /settings  /tip  /joke  /help  /exit\n"
     "keys: ctrl+o mode · ctrl+t theme · ctrl+b git · ctrl+l new · esc esc stop · ctrl+q quit\n"
     "mouse: drag to select text (copied automatically) · ctrl+c also copies"
@@ -282,7 +289,7 @@ class TinyCodeApp(App):
         self.notify(f"copied {count} character{'s' if count != 1 else ''}", timeout=1.5)
 
     def on_mount(self) -> None:
-        themes.register(self)
+        themes.register(self, self.cfg.custom_themes)
         default_theme = self.cfg.theme or "lightcode"
         try:
             self.theme = default_theme
@@ -706,7 +713,16 @@ class TinyCodeApp(App):
         elif command == "/edit":
             self._set_mode(False)
         elif command == "/theme":
-            if argument:
+            lowered = argument.lower()
+            if lowered == "ai" or lowered.startswith("ai "):
+                description = argument[2:].strip()
+                if not description:
+                    chat.add_notice("usage: /theme ai <description>")
+                elif self._busy:
+                    chat.add_notice("wait for the current task to finish")
+                else:
+                    self._generate_theme(description)
+            elif argument:
                 self._apply_theme(argument)
             else:
                 self.action_cycle_theme()
@@ -1013,6 +1029,9 @@ class TinyCodeApp(App):
             self._connect_provider(provider)
 
     def _connect_provider(self, provider: dict) -> None:
+        if provider.get("custom"):
+            self.push_screen(CustomProviderScreen(provider), self._on_custom_provider)
+            return
         env_name = provider.get("api_key_env") or ""
         key = provider.get("api_key") or (os.environ.get(env_name, "") if env_name else "")
         if key or not env_name:
@@ -1028,7 +1047,21 @@ class TinyCodeApp(App):
             return
         self._apply_provider(provider, api_key=key)
 
-    def _apply_provider(self, provider: dict, api_key: str | None = None) -> None:
+    def _on_custom_provider(self, provider: dict | None) -> None:
+        if not provider:
+            self.query_one(ChatLog).add_notice("custom provider cancelled")
+            return
+        existing = next((item for item in self.cfg.providers if item.get("custom")), None)
+        if existing is not None:
+            existing.update(provider)
+            provider = existing
+        else:
+            self.cfg.providers.append(provider)
+        self._apply_provider(provider, api_key=provider.get("api_key") or "", fetch_models=False)
+
+    def _apply_provider(
+        self, provider: dict, api_key: str | None = None, fetch_models: bool = True
+    ) -> None:
         self.cfg.apply_provider(provider, api_key=api_key)
         self._sync_client()
         self._save_config(notify=api_key is not None)
@@ -1036,8 +1069,10 @@ class TinyCodeApp(App):
         self._update_status()
         self.query_one(ChatLog).add_notice(
             f"provider: {self.cfg.active_provider}  {self.cfg.base_url}  model: {self.cfg.model}"
+            f"  max_tokens: {self.cfg.max_tokens or 'provider default'}"
         )
-        self.action_show_models()
+        if fetch_models:
+            self.action_show_models()
 
     def action_set_key(self) -> None:
         provider = self.cfg.active_provider_dict()
@@ -1116,6 +1151,7 @@ class TinyCodeApp(App):
                 "[bold #c9c9d4]MODEL[/]",
                 f"provider  [bold]{escape(provider)}[/]",
                 f"model     [#4a5bd4]{escape(self.cfg.model)}[/]",
+                f"budget    [dim]{self.cfg.max_tokens or 'provider default'}[/]",
                 f"endpoint  [dim]{escape(_host(self.cfg.base_url))}[/]",
                 "",
             ]
@@ -1146,10 +1182,48 @@ class TinyCodeApp(App):
         self.query_one("#sidebar", Static).update("\n".join(lines))
 
     def action_cycle_theme(self) -> None:
-        start = themes.CYCLE.index(self.theme) if self.theme in themes.CYCLE else 0
-        for name in themes.CYCLE[start + 1 :] + themes.CYCLE[: start + 1]:
+        names = themes.cycle_names(self.cfg.custom_themes)
+        start = names.index(self.theme) if self.theme in names else 0
+        for name in names[start + 1 :] + names[: start + 1]:
             if self._apply_theme(name):
                 return
+
+    def _generate_theme(self, description: str) -> None:
+        self.query_one(ChatLog).add_notice(f"generating theme: {description} …")
+        self._theme_worker(description)
+
+    @work(thread=True, exclusive=True, group="theme")
+    def _theme_worker(self, description: str) -> None:
+        try:
+            message, _ = self.agent.client.chat(themes.ai_messages(description), [])
+            content = message.get("content") if isinstance(message, dict) else ""
+            if isinstance(content, list):
+                content = "".join(
+                    str(part.get("text", "")) if isinstance(part, dict) else str(part)
+                    for part in content
+                )
+            if not isinstance(content, str):
+                content = str(content or "")
+            data = themes.parse_ai_theme(content, description)
+        except Exception as exc:
+            self.call_from_thread(self._theme_failed, str(exc))
+            return
+        self.call_from_thread(self._theme_ready, data)
+
+    def _theme_ready(self, data: dict) -> None:
+        name = str(data.get("name", ""))
+        if not name:
+            self._theme_failed("generated theme had no name")
+            return
+        custom = [item for item in self.cfg.custom_themes if isinstance(item, dict) and item.get("name") != name]
+        custom.append(data)
+        self.cfg.custom_themes = custom
+        themes.register(self, self.cfg.custom_themes)
+        if self._apply_theme(name):
+            self.query_one(ChatLog).add_notice(f"generated theme: {name}")
+
+    def _theme_failed(self, message: str) -> None:
+        self.query_one(ChatLog).add_error(f"theme generation failed: {message}")
 
     def _apply_theme(self, name: str) -> bool:
         try:

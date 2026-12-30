@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .providers import DEFAULT_PROVIDERS, find_provider
+from .providers import find_provider, merge_providers
 
 
 def default_config_path() -> Path:
@@ -34,6 +34,7 @@ class Config:
     active_provider: str = ""
     providers: list = field(default_factory=list)
     mcp_servers: list = field(default_factory=list)
+    custom_themes: list = field(default_factory=list)
 
     @classmethod
     def load(cls, path: str | None = None) -> "Config":
@@ -51,8 +52,9 @@ class Config:
                     if key in data:
                         setattr(cfg, key, data[key])
 
-        if not cfg.providers:
-            cfg.providers = [dict(provider) for provider in DEFAULT_PROVIDERS]
+        cfg.providers = merge_providers(cfg.providers)
+        if not isinstance(cfg.custom_themes, list):
+            cfg.custom_themes = []
 
         env = os.environ
         base_url = env.get("TINYCODE_BASE_URL") or env.get("OPENAI_BASE_URL")
@@ -96,6 +98,10 @@ class Config:
             self.base_url = provider["base_url"]
         if provider.get("model"):
             self.model = provider["model"]
+        try:
+            self.max_tokens = max(0, int(provider.get("max_tokens", 0) or 0))
+        except (TypeError, ValueError):
+            self.max_tokens = 0
         env_name = provider.get("api_key_env") or ""
         if api_key is None:
             key = provider.get("api_key") or (os.environ.get(env_name, "") if env_name else "")

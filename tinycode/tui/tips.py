@@ -16,7 +16,7 @@ TIPS: tuple[str, ...] = (
     "Use /session to check the current session id and message count.",
     "Use /provider to switch hosted endpoints from a preset.",
     "Use /settings after changing values you want to keep.",
-    "Use /theme to cycle the palette, or /theme <name> to pick one.",
+    "Use /theme to cycle the palette, /theme <name> to pick one, or /theme ai <description> to generate one.",
     "Press ctrl+o to flip between edit mode and read-only chat mode.",
     "Press ctrl+t to cycle themes when the screen feels wrong.",
     "Press ctrl+b to inspect git status without leaving the app.",

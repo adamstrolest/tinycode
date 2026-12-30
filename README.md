@@ -1,36 +1,129 @@
+<div align="center">
+
 # LightCode
 
-A tiny, low-RAM terminal coding agent for OpenAI-compatible APIs, with a Textual TUI.
+**A tiny, low-RAM terminal coding agent for OpenAI-compatible APIs.**
+
+Edit files. Run commands. Search the web. Keep sessions. Generate themes.
+
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square)](LICENSE)
+[![TUI](https://img.shields.io/badge/TUI-Textual-4a5bd4?style=flat-square)](https://textual.textualize.io/)
+[![Search](https://img.shields.io/badge/Search-ddgr%20%2B%20stdlib-f2e600?style=flat-square)](#mcp)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20WSL2-c9c9d4?style=flat-square)](#requirements)
+
+</div>
 
 LightCode reads and edits files, searches a workspace, and runs shell commands through a
-model-driven tool loop. It can also run as a plain line REPL or one-shot command.
+model-driven tool loop. It can run as a full Textual TUI, a plain line REPL, or a one-shot command.
 
-The repository, Python package, and compatibility command remain `tinycode`; the app is branded
-LightCode.
+> **Compatibility note:** the repository, Python package, config paths, environment variables, and
+> compatibility command remain `tinycode`. The app is branded **LightCode**, and setup adds the
+> `lightcode` alias.
 
-## Features
+## Quick start
 
-- Textual TUI with streaming responses and double-`esc` interruption; reasoning is hidden by default.
-- Edit mode with file/search/shell tools, or chat mode with write and shell tools disabled.
-- Professional tool cards showing commands and output, search results, edit diffs, and writes.
-- Optional outside-workspace file access with a permission dialog for each request.
-- Mouse-drag text selection copies automatically; `ctrl+c` also copies the current selection.
-- Workspace-scoped sessions with resume, rename, and per-session provider/model/mode.
-- Automatic history compaction: older turns are summarized when the context budget fills.
-- Cached update checks against GitHub, with an update badge and `/update` command.
-- Provider presets for NVIDIA NIM, Token Harbor, DeepSeek, OpenAI, OpenRouter, Ollama, and LM Studio.
-- Provider and model pickers, API-key entry, and optional MCP tool servers.
-- Plain REPL and one-shot modes for scripts or minimal terminals.
-- Generated block logo, themes, tips, and a well-earned Friday easter egg.
+```sh
+git clone https://github.com/adamstrolest/tinycode.git
+cd tinycode
+./setup.sh
+source ~/.zshrc   # or ~/.bashrc
+lightcode
+```
+
+On first launch, run `/provider`, choose a preset, paste an API key, and start coding. No config
+file editing required.
+
+## Why LightCode?
+
+| | |
+| --- | --- |
+| **Built for the terminal** | A focused Textual TUI with streaming replies, tool cards, a git sidebar, and double-`esc` interruption. |
+| **Low-RAM and 32-bit friendly** | Pure-Python tooling, optional `ddgr` search, and a setup path that works on 32-bit Linux. |
+| **Bring your own model** | OpenAI-compatible endpoints with 17 presets: free tiers, paid APIs, local models, and custom endpoints. |
+| **Session-aware** | Workspace-scoped sessions preserve the conversation, provider, model, and edit/chat mode. |
+| **Safe by default** | File tools stay inside the workspace unless you explicitly allow outside access. |
+| **Themes that match your mood** | Built-in palettes, a light “paper” theme, and AI-generated custom themes. |
+
+## Highlights
+
+- **Edit mode** with file, search, and shell tools; **chat mode** disables writes and shells.
+- **Professional tool cards** for commands, search results, diffs, and file writes.
+- **Outside-workspace access** with a per-request permission dialog.
+- **Mouse-drag text selection** copies automatically; `ctrl+c` copies the current selection.
+- **History compaction**: older turns are summarized automatically when context fills.
+- **Cached update checks** with an update badge and `/update`.
+- **Provider and model pickers**, API-key entry, and optional MCP tool servers.
+- **Plain REPL and one-shot modes** for scripts or minimal terminals.
+- **Generated block logo**, tips, and a well-earned Friday easter egg.
+
+## Providers
+
+Free presets ship with a conservative default output budget (`max_tokens`) so they work well on
+free tiers. Selecting a preset applies the budget automatically. Paid and local presets leave the
+budget at the provider default (`0`). Run `lightcode --list-providers` to see the live list.
+
+### Free presets
+
+| Preset | API key env | Default model | Budget |
+| --- | --- | --- | --- |
+| Token Harbor (free) | `TOKENHARBOR_API_KEY` | `deepseek-v4.1-flash:free` | 4k |
+| Groq (free) | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | 4k |
+| Google Gemini (free) | `GEMINI_API_KEY` | `gemini-2.5-flash` | 8k |
+| Mistral (free) | `MISTRAL_API_KEY` | `mistral-small-latest` | 4k |
+| Cerebras (free) | `CEREBRAS_API_KEY` | `llama-3.3-70b` | 8k |
+| SambaNova (free) | `SAMBANOVA_API_KEY` | `Meta-Llama-3.3-70B-Instruct` | 4k |
+| GitHub Models (free) | `GITHUB_TOKEN` | `gpt-4o-mini` | 4k |
+| Together (free) | `TOGETHER_API_KEY` | `meta-llama/Llama-3.3-70B-Instruct-Turbo-Free` | 4k |
+| OpenRouter | `OPENROUTER_API_KEY` | `deepseek/deepseek-v4.1-flash-1017` | 4k |
+| Qwen (free quota) | `DASHSCOPE_API_KEY` | `qwen-plus` | 4k |
+
+### Other presets
+
+| Preset | API key env | Default model | Budget |
+| --- | --- | --- | --- |
+| NVIDIA NIM | `NVIDIA_API_KEY` | `moonshotai/kimi-k3.1-pro` | 4k |
+| DeepSeek | `DEEPSEEK_API_KEY` | `deepseek-flash` | auto |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4.1-mini` | auto |
+| Anthropic (Claude) | `ANTHROPIC_API_KEY` | `claude-sonnet-5` | auto |
+| Ollama (local) | none | `llama3.1` | auto |
+| LM Studio (local) | none | `local-model` | auto |
+| Custom (OpenAI-compatible) | optional | user-defined | auto |
+
+Select **Custom (OpenAI-compatible)** in the picker to enter a name, base URL, model, and optional
+API key. The custom entry is saved in settings and can be edited again from the picker.
+
+Use `/provider`, `/key`, `/models`, and `/model` in the TUI, or `--provider NAME` on the command
+line. `/models` fetches the endpoint’s model list.
+
+## Themes
+
+Built-in themes:
+
+- `lightcode` — the default dark palette
+- `lightcode-paper` — a warm light palette
+- `textual-dark`, `nord`, `gruvbox`, `catppuccin-mocha`
+
+Cycle themes with `ctrl+t`, or apply one with `/theme <name>`.
+
+Generate a new theme from the active model:
+
+```text
+/theme ai warm forest at night
+```
+
+The model returns a palette, LightCode validates and contrast-corrects it, saves it in settings,
+and applies it immediately. Custom themes join the `ctrl+t` cycle and are restored on restart.
+Theme generation is blocked while an agent task is running.
 
 ## Requirements
 
-- Python 3.10 or newer.
-- Linux or macOS. Native Windows is not supported; use WSL2 on 64-bit Windows.
-- Network access for remote providers; local providers such as Ollama and LM Studio work offline.
-- 32-bit Linux uses the pure-Python `ddgr` search backend; setup skips the optional DDG MCP package there.
+- Python **3.10+**
+- Linux or macOS; native Windows is not supported (use WSL2 on 64-bit Windows)
+- Network access for remote providers; Ollama and LM Studio work offline
+- 32-bit Linux uses the pure-Python `ddgr` search backend; setup skips the optional DDG MCP package
 
-## Install
+## Installation
 
 ```sh
 git clone https://github.com/adamstrolest/tinycode.git
@@ -38,12 +131,12 @@ cd tinycode
 ./setup.sh
 ```
 
-The setup script:
+Setup:
 
-- creates a virtual environment at `~/.lightcode/.venv`,
-- installs dependencies and the `tinycode` package in editable mode,
-- adds or updates `alias lightcode='<venv>/bin/tinycode'` in your shell profile,
-- writes `~/.config/tinycode/config.json` if it does not exist.
+- creates a virtual environment at `~/.lightcode/.venv`
+- installs dependencies and the `tinycode` package in editable mode
+- adds or updates `alias lightcode='<venv>/bin/tinycode'` in your shell profile
+- writes `~/.config/tinycode/config.json` if it does not exist
 
 Reload your shell after setup:
 
@@ -52,7 +145,7 @@ source ~/.zshrc   # or ~/.bashrc, depending on your shell
 lightcode
 ```
 
-Useful setup flags:
+### Setup flags
 
 ```sh
 ./setup.sh --link       # also symlink the `tinycode` command into ~/.local/bin
@@ -62,17 +155,19 @@ Useful setup flags:
 ./setup.sh --search     # force-install the optional DDG package
 ```
 
-Without the alias or symlink, run `~/.lightcode/.venv/bin/tinycode` directly. The `PYTHON`, `VENV`, and
-`PROFILE` environment variables override setup defaults.
+Without the alias or symlink, run `~/.lightcode/.venv/bin/tinycode` directly. The `PYTHON`, `VENV`,
+and `PROFILE` environment variables override setup defaults.
 
 ## 32-bit devices
 
-32-bit Linux works with Python 3.10+. Setup detects 32-bit Python, installs the pure-Python
-`ddgr` search tool instead of the optional `duckduckgo-mcp-server` package. On 32-bit Python the
-bundled server is always selected and uses `ddgr` (even if an old external package is still
-installed). The external MCP package is skipped because its MCP dependency chain pulls Rust-built
-wheels that are not available for 32-bit Linux. If `ddgr` is unavailable, the bundled
-standard-library HTML parser is still used. Use `--plain` on low-RAM machines:
+32-bit Linux works with Python 3.10+. Setup detects 32-bit Python, installs the pure-Python `ddgr`
+search tool instead of the optional `duckduckgo-mcp-server` package. On 32-bit Python the bundled
+server is always selected and uses `ddgr` (even if an old external package is still installed).
+The external MCP package is skipped because its MCP dependency chain pulls Rust-built wheels that
+are not available for 32-bit Linux. If `ddgr` is unavailable, the bundled standard-library HTML
+parser is still used.
+
+Use `--plain` on low-RAM machines:
 
 ```sh
 ./setup.sh --32bit
@@ -89,7 +184,7 @@ Native Windows is not supported. `setup.sh` is Bash-only, the shell tool runs co
 `cmd.exe`, and LightCode is built for Linux/macOS terminal behavior. On 64-bit Windows, use WSL2
 with a Linux distribution. 32-bit Windows cannot run WSL2, so it is not a supported target.
 
-## Quick start
+## Command line
 
 ```sh
 lightcode                              # TUI (default)
@@ -104,20 +199,17 @@ lightcode --check-updates              # check GitHub for a newer commit and exi
 lightcode --allow-outside              # permit outside files; ask before each access
 ```
 
-On first launch, use `/provider` to choose a preset and paste an API key, or configure one with
-command-line flags:
+Configure a provider from flags instead of the picker:
 
 ```sh
-lightcode --provider "NVIDIA NIM"
+lightcode --provider "Google Gemini (free)"
 lightcode --base-url https://api.example.com/v1 --model my-model --api-key "$API_KEY"
 ```
 
 ## Configuration
 
-Settings are stored in `~/.config/tinycode/config.json` (respecting `XDG_CONFIG_HOME`) and are
-written with mode `0600` because they may contain API keys.
-
-Environment overrides:
+Settings live in `~/.config/tinycode/config.json` (respecting `XDG_CONFIG_HOME`) and are written
+with mode `0600` because they may contain API keys.
 
 | Variable | Purpose |
 | --- | --- |
@@ -131,17 +223,17 @@ Environment overrides:
 | `TINYCODE_UPDATE_CHECK_HOURS` | Hours between cached update checks (default 24) |
 | `TINYCODE_GITHUB_TOKEN` | Optional GitHub token (or `GITHUB_TOKEN`) to raise API rate limits |
 
-Provider presets live in the same config file. Use `/provider` and `/key` in the TUI, or
-`--provider NAME` on the command line. `/models` fetches the endpoint's model list.
+Provider presets live in the same config file. Existing configs are merged with new presets on
+load without losing saved keys, models, or custom endpoints.
 
-Outside-workspace file access is disabled by default. Toggle it in the TUI with `/outside`,
-or pass `--allow-outside`. When enabled, the default `confirm_outside_root: true` setting asks
-for permission before each outside access. Set it to `false` or pass `--no-confirm-outside` to
-allow without prompting.
+Outside-workspace file access is disabled by default. Toggle it with `/outside`, or pass
+`--allow-outside`. When enabled, the default `confirm_outside_root: true` setting asks for
+permission before each outside access. Set it to `false` or pass `--no-confirm-outside` to allow
+without prompting.
 
-When the history exceeds `max_history_chars`, LightCode asks the model to summarize older turns
-and keeps the recent conversation. Use `/compact` to force this, or set
-`compact_history: false` to disable summarization and only drop old messages.
+When history exceeds `max_history_chars`, LightCode asks the model to summarize older turns and
+keeps the recent conversation. Use `/compact` to force this, or set `compact_history: false` to
+disable summarization and only drop old messages.
 
 The TUI checks GitHub for newer commits at most once every `update_check_hours` (default 24) and
 caches the result in `$XDG_CACHE_HOME/tinycode/update.json`. Set `check_updates: false`, pass
@@ -149,8 +241,8 @@ caches the result in `$XDG_CACHE_HOME/tinycode/update.json`. Set `check_updates:
 `--check-updates` to force a check. The checker compares a git checkout with `main`; installed
 copies without `.git` show the latest commit but cannot determine the local version.
 
-Model reasoning is hidden by default. Toggle it in the TUI with `/reasoning`, set
-`show_reasoning: true`, or set `TINYCODE_SHOW_REASONING=1`.
+Model reasoning is hidden by default. Toggle it with `/reasoning`, set `show_reasoning: true`, or
+set `TINYCODE_SHOW_REASONING=1`.
 
 ## Sessions
 
@@ -217,10 +309,10 @@ Tool names are sanitized and exposed as `server__tool`.
 | mouse drag | Select text and copy it automatically |
 | `ctrl+c` | Copy the current selection |
 
-Commands: `/mode` `/chat` `/edit` `/theme [name]` `/reasoning` `/provider [name]` (alias `/connect`) `/key`
-`/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]` `/compact` `/update`
-`/sessions` `/resume [id]` `/session` `/new` `/rename <title>` `/clear` `/reset`
-`/settings` `/tip` `/joke` `/help` `/exit`
+Commands: `/mode` `/chat` `/edit` `/theme [name|ai <prompt>]` `/reasoning` `/provider [name]`
+(alias `/connect`) `/key` `/models` `/model [name]` `/git` `/outside [on|off|confirm on|off|status]`
+`/compact` `/update` `/sessions` `/resume [id]` `/session` `/new` `/rename <title>` `/clear`
+`/reset` `/settings` `/tip` `/joke` `/help` `/exit`
 
 ## Project layout
 
