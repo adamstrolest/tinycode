@@ -195,7 +195,7 @@ def _handle(message: dict) -> None:
             {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "ddg-search", "version": "0.1.0"},
+                "serverInfo": {"name": "ddg-search", "version": "0.2.0"},
             },
         )
     elif method == "tools/list":

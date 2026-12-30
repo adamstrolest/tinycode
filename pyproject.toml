@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tinycode"
-version = "0.1.0"
+version = "0.2.0"
 description = "LightCode: a tiny, low-RAM terminal coding agent for OpenAI-compatible APIs"
 requires-python = ">=3.10"
 dependencies = [
